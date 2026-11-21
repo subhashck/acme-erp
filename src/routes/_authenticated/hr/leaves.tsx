@@ -31,10 +31,33 @@ import { format } from "date-fns";
 import type { DateRange } from "react-day-picker";
 import XLSX from "xlsx-js-style";
 import { toast } from "../../../lib/toast";
+import { HrTenantProvider, useHrTenant } from "../../../lib/hr-tenant-context";
+import { HrTenantToggle } from "../../../components/hr/HrTenantToggle";
+import { CollegeLeaveManagement } from "../../../components/hr/CollegeLeaveManagement";
 
 export const Route = createFileRoute("/_authenticated/hr/leaves")({
-  component: LeaveManagement
+  validateSearch: z.object({
+    institution: z.enum(["hospital", "college"]).optional(),
+  }).optional(),
+  component: LeavesRoute,
 });
+
+function LeavesRoute() {
+  const search = Route.useSearch() as { institution?: "hospital" | "college" } | undefined;
+  return (
+    <HrTenantProvider initialTenant={search?.institution}>
+      <LeavesPageWrapper />
+    </HrTenantProvider>
+  );
+}
+
+function LeavesPageWrapper() {
+  const { activeTenant } = useHrTenant();
+  if (activeTenant === "college") {
+    return <CollegeLeaveManagement />;
+  }
+  return <LeaveManagement />;
+}
 
 const leaveSchema = z.object({
   staffId: z.coerce.number().int().positive("Select an employee"),
@@ -358,9 +381,12 @@ function LeaveManagement() {
       title="Leave Management"
       description="Request time off and manage employee leave approvals."
       action={
-        <Button className="min-h-11 gap-2 rounded-lg shadow-sm" onClick={() => setShowForm(true)}>
-          <Plus size={16} /> Request Leave
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <HrTenantToggle />
+          <Button className="min-h-11 gap-2 rounded-lg shadow-sm" onClick={() => setShowForm(true)}>
+            <Plus size={16} /> Request Leave
+          </Button>
+        </div>
       }
     >
       <div className="space-y-6">

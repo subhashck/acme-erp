@@ -20,12 +20,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../ui
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Badge } from "../ui/badge";
-import { PublishedMagazineSection } from "../components/PublishedMagazineSection";
 import { PwaInstallHelp } from "../components/PwaProvider";
 import { googleAuthErrorMessage } from "../lib/google-auth-errors";
-
-const isMagazineReturnPath = (path: string) =>
-  path === "/magazine/admin" || path.startsWith("/magazine/admin/");
 
 const RECENT_USERS_STORAGE_KEY = "acme_recent_station_users";
 
@@ -52,10 +48,6 @@ export const Route = createFileRoute("/login")({
   beforeLoad: async ({ search }) => {
     const session = await authClient.getSession();
     if (session.data) {
-      if (isMagazineReturnPath(search.redirect)) {
-        window.location.replace(search.redirect);
-        return;
-      }
       throw redirect({ to: "/" });
     }
   },
@@ -271,11 +263,6 @@ function Login() {
       // Success! Update Recent Users memory
       saveRecentUser(selectedUser);
 
-      if (isMagazineReturnPath(redirect)) {
-        window.location.assign(redirect);
-        return;
-      }
-
       // Hard redirect or navigate so Better-Auth session cookie is active
       window.location.assign(redirect || "/");
     } catch (err) {
@@ -295,10 +282,6 @@ function Login() {
       setError(result.error.message ?? "Unable to sign in");
       return;
     }
-    if (isMagazineReturnPath(redirect)) {
-      window.location.assign(redirect);
-      return;
-    }
     await navigate({ to: redirect || "/" });
   };
 
@@ -308,7 +291,7 @@ function Login() {
     try {
       const result = await authClient.signIn.social({
         provider: "google",
-        callbackURL: isMagazineReturnPath(redirect) ? "/" : redirect || "/",
+        callbackURL: redirect || "/",
         errorCallbackURL: "/login",
       });
       if (result.error) setError(result.error.message || "Unable to sign in with Google");
@@ -728,9 +711,6 @@ function Login() {
         </Card>
 
         <PwaInstallHelp />
-
-        {/* Latest Published Magazine Issues */}
-        <PublishedMagazineSection variant="login" limit={3} />
 
         {/* Public Legal & Compliance Links */}
         <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground pt-4 pb-2">

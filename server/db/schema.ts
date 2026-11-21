@@ -112,12 +112,11 @@ export const hospitalSettings = sqliteTable("hospital_settings", {
   tagline: text("tagline").default("Excellence in Medical Care, Research & Healthcare Innovation"),
   logoUrl: text("logo_url"),
   phone: text("phone").default("+91 98765 43210"),
-  email: text("email").default("editorial@acmehospital.com"),
+  email: text("email").default("contact@acmehospital.com"),
   website: text("website").default("www.acmehospital.com"),
   address: text("address").default("123 Healthcare Ave, Medical District, Healthcare Campus"),
   emergencyPhone: text("emergency_phone").default("+91 98765 43211"),
   opdPhone: text("opd_phone").default("+91 98765 43212"),
-  showPublishedMagazines: boolean("show_published_magazines").notNull().default(false),
   enableStaffCompetencyModule: boolean("enable_staff_competency_module").notNull().default(true),
   ...timestamps
 });
@@ -1819,7 +1818,27 @@ export const desktopAuthPinsRelations = relations(desktopAuthPins, ({ one }) => 
   }),
 }));
 
+export const staffTransfers = sqliteTable("staff_transfers", {
+  id: serial("id").primaryKey(),
+  transferType: text("transfer_type").notNull(), // 'HOSPITAL_TO_COLLEGE' | 'COLLEGE_TO_HOSPITAL'
+  hospitalStaffId: integer("hospital_staff_id"),
+  collegeStaffId: integer("college_staff_id"),
+  staffName: text("staff_name").notNull(),
+  fromInstitution: text("from_institution").notNull(),
+  toInstitution: text("to_institution").notNull(),
+  fromDepartment: text("from_department"),
+  toDepartment: text("to_department"),
+  fromDesignation: text("from_designation"),
+  toDesignation: text("to_designation"),
+  effectiveDate: text("effectivedate").notNull(),
+  dualAppointment: boolean("dual_appointment").notNull().default(false),
+  remarks: text("remarks"),
+  transferredBy: text("transferred_by"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export * from "./schema-idcards";
+
 
 
 

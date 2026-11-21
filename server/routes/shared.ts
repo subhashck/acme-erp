@@ -260,18 +260,34 @@ export const hasHrOrAccountsViewAccess = async (c: Context<AuthEnv>): Promise<bo
   return await isManagementApprover(c);
 };
 
-export const hasCollegeAccess = async (c: Context<AuthEnv>): Promise<boolean> => {
+export const canManageHospitalStaff = async (c: Context<AuthEnv>): Promise<boolean> => {
   const session: any = c.get("session") || (await auth.api.getSession({ headers: c.req.raw.headers }));
   if (!session?.user) return false;
 
   const userRole = (session.user.role || "").trim().toLowerCase();
-  if (userRole === "admin" || userRole === "accounts" || userRole === "acon") return true;
+  if (userRole === "admin" || userRole === "hr") return true;
 
   const currentStaff = await getCurrentStaff(c);
   if (!currentStaff) return false;
 
   const staffRole = (currentStaff.role || "").trim().toLowerCase();
-  if (staffRole === "admin" || staffRole === "accounts" || staffRole === "acon") return true;
+  if (staffRole === "admin" || staffRole === "hr") return true;
+
+  return false;
+};
+
+export const hasCollegeAccess = async (c: Context<AuthEnv>): Promise<boolean> => {
+  const session: any = c.get("session") || (await auth.api.getSession({ headers: c.req.raw.headers }));
+  if (!session?.user) return false;
+
+  const userRole = (session.user.role || "").trim().toLowerCase();
+  if (userRole === "admin" || userRole === "accounts" || userRole === "acon" || userRole === "acon_principal") return true;
+
+  const currentStaff = await getCurrentStaff(c);
+  if (!currentStaff) return false;
+
+  const staffRole = (currentStaff.role || "").trim().toLowerCase();
+  if (staffRole === "admin" || staffRole === "accounts" || staffRole === "acon" || staffRole === "acon_principal") return true;
 
   // Check active department assignment in staffDepartments
   const activeStaffDepts = await db

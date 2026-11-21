@@ -45,6 +45,7 @@ export const staffRoutes = new Hono<AuthEnv>()
         userId: staff.userId,
         active: staff.active,
         isExecutive: staff.isExecutive,
+        photoUrl: staff.photoUrl,
       })
       .from(staff)
       .leftJoin(
@@ -165,6 +166,7 @@ export const staffRoutes = new Hono<AuthEnv>()
         version: staff.version,
         active: staff.active,
         isExecutive: staff.isExecutive,
+        photoUrl: staff.photoUrl,
         effectiveDate: staff.effectiveDate,
         employmentType: staff.employmentType,
         permanentConfirmationDate: staff.permanentConfirmationDate,
@@ -728,6 +730,7 @@ export const staffRoutes = new Hono<AuthEnv>()
         version: staff.version,
         active: staff.active,
         isExecutive: staff.isExecutive,
+        photoUrl: staff.photoUrl,
         effectiveDate: staff.effectiveDate,
         employmentType: staff.employmentType,
         permanentConfirmationDate: staff.permanentConfirmationDate,
@@ -805,6 +808,7 @@ export const staffRoutes = new Hono<AuthEnv>()
         version: staff.version,
         active: staff.active,
         isExecutive: staff.isExecutive,
+        photoUrl: staff.photoUrl,
         effectiveDate: staff.effectiveDate,
         employmentType: staff.employmentType,
         permanentConfirmationDate: staff.permanentConfirmationDate,
@@ -893,6 +897,7 @@ export const staffRoutes = new Hono<AuthEnv>()
         version: staff.version,
         active: staff.active,
         isExecutive: staff.isExecutive,
+        photoUrl: staff.photoUrl,
         effectiveDate: staff.effectiveDate,
         employmentType: staff.employmentType,
         permanentConfirmationDate: staff.permanentConfirmationDate,

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Printer,
-  Calendar,
+  Calendar as CalendarIcon,
   CreditCard,
   ChevronLeft,
   ChevronRight,
@@ -12,12 +13,14 @@ import {
   Eye,
   SlidersHorizontal,
   ImageDown,
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { Badge } from "@/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { MonthPicker } from "@/components/ui/month-picker";
 import { toast } from "sonner";
 import { IdCardPreview } from "./IdCardPreview";
 import { CardSideView } from "./CardSideView";
@@ -80,11 +83,12 @@ export function BatchPrintDialog({
 
   const currentPreviewCard = selectedCards[activePreviewIndex] || selectedCards[0];
 
-  // Helper to quickly set validity date presets
+  // Helper to quickly set validity date presets in YYYY-MM
   const handleSetPresetYear = (years: number) => {
     const d = new Date();
     d.setFullYear(d.getFullYear() + years);
-    setValidUntil(d.toISOString().split("T")[0]);
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    setValidUntil(`${d.getFullYear()}-${mm}`);
   };
 
   // Issue & Print mutation
@@ -244,6 +248,7 @@ export function BatchPrintDialog({
       });
 
       // 2. Locate the active card element in staging or preview
+      await new Promise((r) => setTimeout(r, 160));
       const frontEl = document.getElementById(`print-stage-front-${activePreviewIndex}`);
       if (frontEl) {
         await ensureElementImagesLoaded(frontEl);
@@ -391,7 +396,7 @@ export function BatchPrintDialog({
               <div className="space-y-2 p-3 bg-muted/20 rounded-xl border border-border">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-primary" /> Validity / Expiry Date (Optional)
+                    <CalendarIcon className="w-3.5 h-3.5 text-primary" /> Validity / Expiry Date (Optional)
                   </Label>
                   {validUntil && (
                     <button
@@ -404,11 +409,14 @@ export function BatchPrintDialog({
                   )}
                 </div>
 
-                <Input
-                  type="date"
+                <MonthPicker
                   value={validUntil}
-                  onChange={(e) => setValidUntil(e.target.value)}
-                  className="h-8 text-xs bg-background"
+                  onChange={(val) => setValidUntil(val)}
+                  placeholder="Select month and year..."
+                  clearable={true}
+                  className="w-full h-8 text-xs bg-background"
+                  minYear={new Date().getFullYear() - 2}
+                  maxYear={new Date().getFullYear() + 10}
                 />
 
                 {/* Quick Presets */}
@@ -457,6 +465,22 @@ export function BatchPrintDialog({
                     </li>
                   )}
                 </ul>
+
+                {/* Live Web Verification Link */}
+                <div className="pt-2 mt-2 border-t border-border flex items-center justify-between text-[11px]">
+                  <span className="text-muted-foreground font-medium flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Live Web Verification Link:
+                  </span>
+                  <a
+                    href={`/verify/id/${currentPreviewCard?.qrVerifyToken || "sample"}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-primary hover:underline font-mono text-[10px] flex items-center gap-1 bg-background px-2 py-0.5 rounded border border-border"
+                  >
+                    /verify/id/{currentPreviewCard?.qrVerifyToken?.slice(0, 10) || "verified"}...
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
               </div>
 
               {/* Mobile button to switch to preview */}
@@ -608,46 +632,49 @@ export function BatchPrintDialog({
             </Button>
           </div>
         </DialogFooter>
-
-        {/* Offscreen rasterization staging container for pixel-perfect PDF export */}
-        {activeTemplate && (
-          <div
-            aria-hidden="true"
-            style={{
-              position: "fixed",
-              top: 0,
-              left: 0,
-              zIndex: -9999,
-              pointerEvents: "none",
-              overflow: "hidden",
-              opacity: 1,
-            }}
-          >
-            {stagedCards.map((card, idx) => (
-              <div key={`stage-${card.id || card.code || idx}`}>
-                <div id={`print-stage-front-${idx}`}>
-                  <CardSideView
-                    card={card}
-                    config={activeTemplate.layoutConfig}
-                    orientation={activeTemplate.orientation}
-                    side="front"
-                    forPrint={true}
-                  />
-                </div>
-                <div id={`print-stage-back-${idx}`}>
-                  <CardSideView
-                    card={card}
-                    config={activeTemplate.layoutConfig}
-                    orientation={activeTemplate.orientation}
-                    side="back"
-                    forPrint={true}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </DialogContent>
+
+      {/* Offscreen rasterization staging container - rendered via Portal off-viewport (-99999px) strictly while active print generation is underway */}
+      {isGenerating && activeTemplate && typeof document !== "undefined" && createPortal(
+        <div
+          aria-hidden="true"
+          style={{
+            position: "fixed",
+            top: "-99999px",
+            left: "-99999px",
+            zIndex: -99999,
+            pointerEvents: "none",
+            width: "400px",
+            height: "600px",
+            overflow: "hidden",
+            opacity: 1,
+          }}
+        >
+          {stagedCards.map((card, idx) => (
+            <div key={`stage-${card.id || card.code || idx}`}>
+              <div id={`print-stage-front-${idx}`}>
+                <CardSideView
+                  card={card}
+                  config={activeTemplate.layoutConfig}
+                  orientation={activeTemplate.orientation}
+                  side="front"
+                  forPrint={true}
+                />
+              </div>
+              <div id={`print-stage-back-${idx}`}>
+                <CardSideView
+                  card={card}
+                  config={activeTemplate.layoutConfig}
+                  orientation={activeTemplate.orientation}
+                  side="back"
+                  forPrint={true}
+                />
+              </div>
+            </div>
+          ))}
+        </div>,
+        document.body
+      )}
     </Dialog>
   );
 }

@@ -19,7 +19,8 @@ This document serves as the persistent knowledge index and architecture guide fo
 ## 2. Module Sitemaps & API Endpoints
 
 ### A. Nursing College Module (ACON)
-- **Access Policy**: Restricted strictly to `admin`, `accounts` role/department, and `ACON` department staff (`canViewCollege`).
+- **Schema**: PostgreSQL dedicated schema `acon.*` (`server/db/schema-acon.ts`).
+- **Access Policy**: Restricted strictly to `admin`, `accounts` role/department, and `ACON` department staff / Principal (`canViewCollege`).
 - **Route Guard**: `<CollegeAccessGuard>` (`src/components/CollegeAccessGuard.tsx`) & backend middleware `requireCollegeAccess` (`server/routes/shared.ts`).
 - **Frontend Routes** (`src/routes/_authenticated/college/`):
   - `index.tsx`: Dashboard with summary KPIs, fee trend charts, quota distribution.
@@ -36,8 +37,23 @@ This document serves as the persistent knowledge index and architecture guide fo
   - `attendance.tsx`: Batch-wise daily attendance marking (theory / practical).
   - `referrers.tsx`: Referrer directory, referral commission tracking, payment vouchers & allocations.
   - `reports/`: College audit, fee realization, and admission reports.
-- **Backend Route File**: `server/routes/nursing.ts` (all endpoints prefixed with `/nursing/*`).
-- **Key Tables**: `nursingCourses`, `nursingBatches`, `nursingApplicants`, `nursingStudents`, `nursingStudentDocuments`, `nursingFeeStructures`, `nursingFeeTransactions`, `nursingStudentFeeFrequencies`, `nursingAttendanceRecords`, `nursingSubjects`, `nursingAcademicSchedules`, `nursingReferrers`, `nursingReferrerPayments`, `nursingReferrerPaymentAllocations`, `nursingAuditLogs`.
+  - **College HR Subsystem** (`college/hr/`):
+    - `faculty.tsx`: College faculty & staff master directory with INC/RN credentials and KPIs.
+    - `add-faculty.tsx`: Dedicated faculty onboarding form (INC credentials, academic rank, dual hospital link, academic allowances).
+    - `faculty.$id.tsx`: 360° Faculty Profile (Overview & Statutory, Assigned Curriculum Subjects, Academic Roster, Leave Records, Compensation).
+    - `roster.tsx`: Academic duty scheduler (Theory Lectures, Skill Labs, Hospital Clinical Ward Rotations, Exam Invigilation).
+    - `leaves.tsx`: Academic leave management with multi-tier HOD and Principal approval actions.
+    - `attendance.tsx`: Campus biometric muster & manual reconciliation.
+    - `payroll.tsx`: Independent monthly college payroll processing, approval stages (Draft -> Principal Approved -> Management Approved), and printable payslips.
+- **Backend Route Files**:
+  - `server/routes/nursing.ts`: Academic, student, admissions, fees, and curricular endpoints (`/api/nursing/*`).
+  - `server/routes/college-hr.ts`: Faculty, academic roster, faculty leaves, campus attendance, and college payroll endpoints (`/api/college/hr/*`).
+- **Key Tables** (`acon.*` with backward-compatible views in `public.*`):
+  - Academic & Students: `courses`, `batches`, `applicants`, `students`, `student_documents`, `fee_structures`, `fee_transactions`, `student_fee_frequencies`, `attendance_records`, `subjects`, `academic_schedules`, `referrers`, `referrer_payments`, `referrer_payment_allocations`, `audit_logs`.
+  - College HR: `departments`, `staff`, `rosters`, `leave_requests`, `attendance`, `payslips`.
+- **Setup & Migration**:
+  - `server/db/setup-acon-db.ts`: DDL runner for `acon` schema and departments seeder.
+  - `server/db/migrate-acon-phase2.ts`: Migration runner consolidating `nursing_*` tables into `acon.*` and migrating initial faculty records.
 
 ---
 
@@ -177,18 +193,7 @@ The standalone LIS module has been removed from application source and navigatio
 
 ---
 
-### J. Standalone Magazine Service
-
-- **Application**: `services/magazine/` is independently installed, built and deployed. Its React/Tiptap editor, Hono API, SSR reader, media engine, database schema and tests belong there. ERP has no Tiptap dependencies.
-- **Data ownership**: Separate `acme_magazine` database, service role, dedicated MinIO bucket/user, local identity projections, branding and issue numbering. Existing ERP issues were discarded; there is no content migration.
-- **Identity**: `server/routes/magazine-integration.ts` exposes authenticated, service-key-protected identity and bounded Admin user-search endpoints. Magazine verifies the current ERP session server-side for protected requests; Admin or active service-owned editor membership grants access.
-- **ERP integration**: `server/services/magazine-feed.ts`, `PublishedMagazineSection.tsx` and an external sidebar link. ERP owns `hospitalSettings.showPublishedMagazines`, editable in Admin Hospital Profile; all other shared Hospital Settings and assessment controls remain in ERP.
-- **Deployment**: `docker-compose.yml`, `services/magazine/deploy/`, and `docs/magazine-service.md`. Local development uses ERP Vite 5173, Magazine Vite 5175 and Magazine API 8790 with a shared public origin.
-- **Retirement command**: `pnpm magazine:purge` previews old ERP Magazine resources; `pnpm magazine:purge --apply` purges only its tables, `magazine/` objects, MAG counters and editorial-only fields. Never add this to automatic startup.
-
----
-
-### K. Unified Student & Staff ID Card Service
+### J. Unified Student & Staff ID Card Service
 - **Access Policy**: Restricted to `admin`, `hr` role, `acon` department, and management approvers (`canViewHr || canViewCollege || isAdmin`).
 - **Core Capabilities**:
   - ISO 7810 CR80 standard PVC identity card layout (85.60 mm × 53.98 mm) in Portrait (lanyard badge) and Landscape (pocket clip) orientations.

@@ -44,12 +44,18 @@ function hexToRgb(hex: string): [number, number, number] {
 }
 
 // Generate QR Code data URL
-async function generateQrDataUrl(text: string): Promise<string | null> {
+async function generateQrDataUrl(
+  text: string,
+  options?: { dark?: string; light?: string; margin?: number }
+): Promise<string | null> {
   try {
     return await QRCode.toDataURL(text, {
-      margin: 1,
+      margin: options?.margin ?? 1,
       width: 256,
-      color: { dark: "#000000", light: "#ffffff" },
+      color: {
+        dark: options?.dark ?? "#000000",
+        light: options?.light ?? "#ffffff",
+      },
     });
   } catch (err) {
     console.error("Failed to generate QR code", err);
@@ -58,7 +64,7 @@ async function generateQrDataUrl(text: string): Promise<string | null> {
 }
 
 // Code 128B barcode generator (encodes ASCII text into pattern of bar widths)
-function getCode128Pattern(text: string): number[] {
+export function getCode128Pattern(text: string): number[] {
   // Code 128B patterns: each number represents bar/space widths (1 to 4 units)
   const patterns: { [code: number]: number[] } = {
     0: [2, 1, 2, 2, 2, 2], 1: [2, 2, 2, 1, 2, 2], 2: [2, 2, 2, 2, 2, 1],
@@ -122,21 +128,25 @@ function getCode128Pattern(text: string): number[] {
 }
 
 // Draw vector Code128 barcode directly in PDF
-function drawBarcode(doc: jsPDF, text: string, x: number, y: number, targetWidth: number, targetHeight: number) {
+function drawBarcode(doc: jsPDF, text: string, x: number, y: number, targetWidth: number, targetHeight: number, isVertical = false) {
   const pattern = getCode128Pattern(text);
   const totalUnits = pattern.reduce((a, b) => a + b, 0);
-  const unitWidth = targetWidth / totalUnits;
+  const unitSize = (isVertical ? targetHeight : targetWidth) / totalUnits;
 
-  let currentX = x;
+  let currentPos = isVertical ? y : x;
   let isBar = true;
 
   doc.setFillColor(0, 0, 0);
   for (const widthUnits of pattern) {
-    const barWidth = widthUnits * unitWidth;
+    const barSize = widthUnits * unitSize;
     if (isBar) {
-      doc.rect(currentX, y, barWidth, targetHeight, "F");
+      if (isVertical) {
+        doc.rect(x, currentPos, targetWidth, barSize, "F");
+      } else {
+        doc.rect(currentPos, y, barSize, targetHeight, "F");
+      }
     }
-    currentX += barWidth;
+    currentPos += barSize;
     isBar = !isBar;
   }
 }
@@ -294,7 +304,9 @@ async function renderAconStudentCardFront(
     fieldY += 3.3;
   };
 
-  const batchValidity = card.academicYear || card.validUntil || card.department || "2024-2028";
+  const batchValidity = card.validUntil
+    ? formatDateDdMonYyyy(card.validUntil)
+    : card.academicYear || card.department || "2024-2028";
   drawFieldRow("Validity", batchValidity, true);
   const dobFormatted = formatDateDdMonYyyy(card.dob) || "11-MAR-2006";
   drawFieldRow("Date of Birth", dobFormatted);
@@ -331,6 +343,117 @@ async function renderAconStudentCardFront(
     doc.setFontSize(6.2);
     const label = config.signature?.label || "Principal Signature";
     doc.text(label, sigCenterX, sigCenterY + 2.2, { align: "center" });
+  }
+
+  // 6. Anti-Counterfeit Verification Barcode / QR on Front
+  if (config.barcode?.enabled !== false) {
+    const isVertical = config.barcode?.orientation === "vertical" || config.barcode?.orientation !== "horizontal";
+    const barcodeType = config.barcode?.type || "qr";
+
+    const verifyUrl = card.qrVerifyToken
+      ? (typeof window !== "undefined"
+          ? `${window.location.origin}/verify/id/${card.qrVerifyToken}`
+          : `https://acmehospital.com/verify/id/${card.qrVerifyToken}`)
+      : `https://acmehospital.com/verify/id/${card.cardSerialNo || "sample"}`;
+
+    if (isVertical) {
+      // VERTICAL FLIPPED ALONG LEFT SIDE
+      const boxX = config.positions?.barcode?.x != null
+        ? originX + (config.positions.barcode.x / 100) * w
+        : originX + 2.8;
+      const boxY = config.positions?.barcode?.y != null
+        ? originY + (config.positions.barcode.y / 100) * h
+        : originY + 66.8;
+
+      if (barcodeType === "qr") {
+        const qrSize = 5.8;
+        const qrImg = await generateQrDataUrl(verifyUrl, {
+          dark: "#ffffff",
+          light: "#00000000",
+          margin: 0,
+        });
+        if (qrImg) {
+          try {
+            doc.addImage(qrImg, "PNG", boxX, boxY - qrSize, qrSize, qrSize);
+          } catch {}
+        }
+        doc.setTextColor(255, 255, 255);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(2.8);
+        doc.text("VERIFY", boxX + qrSize / 2, boxY - qrSize - 1.2, { align: "center" });
+        doc.setFontSize(2.6);
+        doc.text(card.code || card.cardSerialNo, boxX + qrSize / 2, boxY + 2.5, { angle: 90, align: "center" });
+      } else {
+        // Code 128 vertical
+        const barcodeLength = 20;
+        const barcodeWidth = 3.6;
+        const boxW = barcodeWidth + 2.4;
+        const boxH = barcodeLength + 3.2;
+
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(boxX, boxY - boxH, boxW, boxH, 0.6, 0.6, "F");
+
+        drawBarcode(doc, card.code || card.cardSerialNo, boxX + 1.2, boxY - boxH + 1.6, barcodeWidth, barcodeLength, true);
+        doc.setTextColor(33, 47, 96);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(2.6);
+        doc.text(card.code || card.cardSerialNo, boxX + boxW - 0.6, boxY - boxH / 2, { angle: 90, align: "center" });
+      }
+    } else {
+      // HORIZONTAL BOTTOM CENTERED
+      const barX = config.positions?.barcode?.x != null
+        ? originX + (config.positions.barcode.x / 100) * w
+        : centerX;
+      const barY = config.positions?.barcode?.y != null
+        ? originY + (config.positions.barcode.y / 100) * h
+        : originY + 65.5;
+
+      if (barcodeType === "qr") {
+        const qrSize = 8;
+        const boxW = 28;
+        const boxX = barX - boxW / 2;
+        const boxY = barY - qrSize / 2;
+
+        const qrImg = await generateQrDataUrl(verifyUrl, {
+          dark: "#ffffff",
+          light: "#00000000",
+          margin: 0,
+        });
+        if (qrImg) {
+          try {
+            doc.addImage(qrImg, "PNG", boxX, boxY, qrSize, qrSize);
+          } catch {}
+        }
+        doc.setTextColor(255, 255, 255);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(4.2);
+        doc.text("VERIFY", boxX + qrSize + 2.5, boxY + 2.5);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(3.6);
+        doc.text(card.code || card.cardSerialNo, boxX + qrSize + 2.5, boxY + 5.5);
+        doc.setTextColor(52, 211, 153);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(3.2);
+        doc.text("ANTI-COUNTERFEIT", boxX + qrSize + 2.5, boxY + 8);
+      } else {
+        // Code 128
+        const barcodeWidth = 24;
+        const barcodeHeight = 4.2;
+        const boxW = barcodeWidth + 4;
+        const boxH = barcodeHeight + 4;
+        const boxX = barX - boxW / 2;
+        const boxY = barY - boxH / 2;
+
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(boxX, boxY, boxW, boxH, 0.8, 0.8, "F");
+
+        drawBarcode(doc, card.code || card.cardSerialNo, boxX + 2, boxY + 1.2, barcodeWidth, barcodeHeight);
+        doc.setTextColor(33, 47, 96);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(3.5);
+        doc.text(card.code || card.cardSerialNo, barX, boxY + boxH - 0.8, { align: "center" });
+      }
+    }
   }
 }
 
@@ -387,26 +510,103 @@ async function renderAconStudentCardBack(
   drawBackRow("Mother Name", card.motherName || "Laikhuram (O) Bimola Devi");
   drawBackRow("Address", card.address || "Kongba Kshetri Leikai, Imphal East.");
 
-  // 3. Dynamic QR Code (supports custom drag & drop position)
-  const qrBoxSize = 16;
+  // 3. Dynamic QR Code & Location (supports custom drag & drop position)
+  const qrBoxSize = 16.5;
   const qrBoxX = config.positions?.qrCode?.x != null
     ? originX + (config.positions.qrCode.x / 100) * w - qrBoxSize / 2
     : centerX - qrBoxSize / 2;
   const qrBoxY = config.positions?.qrCode?.y != null
     ? originY + (config.positions.qrCode.y / 100) * h
-    : originY + 31.5;
+    : originY + 27;
 
-  const qrUrl = card.qrVerifyToken
+  const isLocationQr = config.qrCode?.type === "location";
+  const liveVerifyUrl = card.qrVerifyToken
     ? (typeof window !== "undefined"
         ? `${window.location.origin}/verify/id/${card.qrVerifyToken}`
         : `https://acmehospital.com/verify/id/${card.qrVerifyToken}`)
-    : "https://maps.google.com/?q=Acme+College+of+Nursing+Imphal";
+    : `https://acmehospital.com/verify/id/${card.cardSerialNo || "sample"}`;
 
-  const qrDataUrl = await generateQrDataUrl(qrUrl);
-  if (qrDataUrl) {
+  // QR label above QR
+  const qrLabel = config.qrCode?.label || (isLocationQr ? "College Location" : "Scan to Verify Credential");
+  doc.setTextColor(33, 47, 96);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(5.5);
+  doc.text(qrLabel, centerX, qrBoxY - 1.2, { align: "center" });
+
+  // Draw white rounded rect behind QR
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 1.2, 1.2, "F");
+
+  // Custom QR code image or generated QR code
+  let qrImgData = isLocationQr && config.qrCode?.imageUrl ? await loadImageDataUrl(config.qrCode.imageUrl) : null;
+  if (!qrImgData) {
+    const qrUrl = isLocationQr
+      ? config.qrCode?.locationUrl || "https://maps.google.com/?q=Acme+College+of+Nursing+Imphal"
+      : liveVerifyUrl;
+    qrImgData = await generateQrDataUrl(qrUrl);
+  }
+  if (qrImgData) {
     try {
-      doc.addImage(qrDataUrl, "PNG", qrBoxX + 1, qrBoxY + 1, qrBoxSize - 2, qrBoxSize - 2);
+      doc.addImage(qrImgData, "PNG", qrBoxX + 1, qrBoxY + 1, qrBoxSize - 2, qrBoxSize - 2);
     } catch {}
+  }
+
+  // 4. Social Media Handles below QR
+  const socialY = config.positions?.socialLinks?.y != null
+    ? originY + (config.positions.socialLinks.y / 100) * h
+    : qrBoxY + qrBoxSize + 3;
+  let currSocY = socialY;
+  const socX = config.positions?.socialLinks?.x != null
+    ? originX + (config.positions.socialLinks.x / 100) * w
+    : centerX;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(4.6);
+  doc.setTextColor(33, 47, 96);
+
+  const fb = config.socialLinks?.facebook ?? "Acme College of Nursing";
+  const ig = config.socialLinks?.instagram ?? "acme_college_of_nursing";
+  const mail = config.socialLinks?.email ?? "acmenursingcollege.info@gmail.com";
+
+  if (fb) {
+    doc.text(fb, socX, currSocY, { align: "center" });
+    currSocY += 2.6;
+  }
+  if (ig) {
+    doc.text(ig, socX, currSocY, { align: "center" });
+    currSocY += 2.6;
+  }
+  if (mail) {
+    doc.text(mail, socX, currSocY, { align: "center" });
+    currSocY += 2.6;
+  }
+
+  // 5. Cardholder Terms & Return Policy / Instructions Box
+  const rawTerms = config.termsText ||
+    "INSTRUCTIONS : 1) This card must be worn to display when in the College premises 2) This card is not transferable 3) In case of loss of identity card the holder of this card must intimate the Registrar's office immediately 4) Any one who finds this card is requested to deposit it with the Registrar's office 5) This card must be returned at the time of collection of result at the end of the academic year.";
+
+  const termsBoxW = w - 6;
+  const termsBoxX = originX + 3;
+  const termsBoxY = config.positions?.terms?.y != null
+    ? originY + (config.positions.terms.y / 100) * h
+    : originY + 55;
+  const termsBoxH = 26;
+
+  // White rounded background card
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(termsBoxX, termsBoxY, termsBoxW, termsBoxH, 1.8, 1.8, "F");
+
+  // Render text inside
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(4.1);
+  doc.setTextColor(33, 47, 96);
+  const cleanTerms = rawTerms.replace(/\\n/g, "\n");
+  const splitTerms = doc.splitTextToSize(cleanTerms, termsBoxW - 3);
+  doc.text(splitTerms, termsBoxX + 1.5, termsBoxY + 3.2);
+
+  if (config.returnAddress) {
+    doc.setFontSize(3.8);
+    doc.text(`Return: ${config.returnAddress}`, termsBoxX + 1.5, termsBoxY + termsBoxH - 1.5);
   }
 }
 
@@ -540,11 +740,36 @@ export async function renderCardFront(
       doc.text(`Dept: ${card.department}`, textStartX, currY);
     }
 
-    // Barcode at bottom
-    if (config.barcode.enabled) {
-      drawBarcode(doc, card.code, textStartX, originY + h - 10, 36, 4.5);
-      doc.setFontSize(5);
-      doc.text(card.code, textStartX + 18, originY + h - 4.2, { align: "center" });
+    // Barcode / QR at bottom
+    if (config.barcode?.enabled) {
+      const barcodeType = config.barcode.type || "qr";
+      if (barcodeType === "qr") {
+        const qrSize = 9;
+        const qrX = textStartX;
+        const qrY = originY + h - 13;
+        const verifyUrl = card.qrVerifyToken
+          ? (typeof window !== "undefined"
+              ? `${window.location.origin}/verify/id/${card.qrVerifyToken}`
+              : `https://acmehospital.com/verify/id/${card.qrVerifyToken}`)
+          : `https://acmehospital.com/verify/id/${card.cardSerialNo || "sample"}`;
+        const qrImg = await generateQrDataUrl(verifyUrl);
+        if (qrImg) {
+          try {
+            doc.addImage(qrImg, "PNG", qrX, qrY, qrSize, qrSize);
+          } catch {}
+        }
+        doc.setFontSize(4.5);
+        doc.setTextColor(primaryR, primaryG, primaryB);
+        doc.setFont("helvetica", "bold");
+        doc.text("VERIFIED ID", qrX + qrSize + 2, qrY + 3.8);
+        doc.setFontSize(4);
+        doc.setTextColor(71, 85, 105);
+        doc.text(card.code || card.cardSerialNo, qrX + qrSize + 2, qrY + 7.5);
+      } else {
+        drawBarcode(doc, card.code, textStartX, originY + h - 10, 36, 4.5);
+        doc.setFontSize(5);
+        doc.text(card.code, textStartX + 18, originY + h - 4.2, { align: "center" });
+      }
     }
   } else {
     // Portrait text centered below photo
@@ -574,16 +799,41 @@ export async function renderCardFront(
       doc.text(card.department, originX + w / 2, currY, { align: "center" });
     }
 
-    // Barcode at bottom of portrait card
-    if (config.barcode.enabled) {
-      const barcodeWidth = 36;
-      const barcodeHeight = 4.5;
-      const barX = originX + (w - barcodeWidth) / 2;
-      const barY = originY + h - 11;
-      drawBarcode(doc, card.code, barX, barY, barcodeWidth, barcodeHeight);
-      doc.setFontSize(5);
-      doc.setTextColor(71, 85, 105);
-      doc.text(card.code, originX + w / 2, barY + barcodeHeight + 2.2, { align: "center" });
+    // Barcode / QR at bottom of portrait card
+    if (config.barcode?.enabled) {
+      const barcodeType = config.barcode.type || "qr";
+      if (barcodeType === "qr") {
+        const qrSize = 9;
+        const qrX = originX + (w - 24) / 2;
+        const qrY = originY + h - 13.5;
+        const verifyUrl = card.qrVerifyToken
+          ? (typeof window !== "undefined"
+              ? `${window.location.origin}/verify/id/${card.qrVerifyToken}`
+              : `https://acmehospital.com/verify/id/${card.qrVerifyToken}`)
+          : `https://acmehospital.com/verify/id/${card.cardSerialNo || "sample"}`;
+        const qrImg = await generateQrDataUrl(verifyUrl);
+        if (qrImg) {
+          try {
+            doc.addImage(qrImg, "PNG", qrX, qrY, qrSize, qrSize);
+          } catch {}
+        }
+        doc.setFontSize(4.5);
+        doc.setTextColor(primaryR, primaryG, primaryB);
+        doc.setFont("helvetica", "bold");
+        doc.text("VERIFIED ID", qrX + qrSize + 1.5, qrY + 3.5);
+        doc.setFontSize(4);
+        doc.setTextColor(71, 85, 105);
+        doc.text(card.code || card.cardSerialNo, qrX + qrSize + 1.5, qrY + 7);
+      } else {
+        const barcodeWidth = 36;
+        const barcodeHeight = 4.5;
+        const barX = originX + (w - barcodeWidth) / 2;
+        const barY = originY + h - 11;
+        drawBarcode(doc, card.code, barX, barY, barcodeWidth, barcodeHeight);
+        doc.setFontSize(5);
+        doc.setTextColor(71, 85, 105);
+        doc.text(card.code, originX + w / 2, barY + barcodeHeight + 2.2, { align: "center" });
+      }
     }
   }
 

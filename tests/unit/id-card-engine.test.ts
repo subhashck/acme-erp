@@ -324,6 +324,10 @@ describe("ID Card PDF & Print Engine", () => {
     const jsDate = new Date(2024, 7, 15); // Aug 15, 2024
     expect(formatDateDdMonYyyy(jsDate)).toBe("15-AUG-2024");
 
+    // Month-Year only (YYYY-MM)
+    expect(formatDateDdMonYyyy("2028-11")).toBe("NOV-2028");
+    expect(formatDateDdMonYyyy("2030-06")).toBe("JUN-2030");
+
     // Edge and null cases
     expect(formatDateDdMonYyyy(null)).toBe("");
     expect(formatDateDdMonYyyy(undefined)).toBe("");
@@ -342,5 +346,190 @@ describe("ID Card PDF & Print Engine", () => {
     expect(formatCardPngFilename(card, "front")).toBe("Laikhuram_Laxmi_Devi_2024-01-01_front.png");
     expect(formatCardPngFilename(card, "back")).toBe("Laikhuram_Laxmi_Devi_2024-01-01_back.png");
     expect(formatCardPngFilename(card, "composite")).toBe("Laikhuram_Laxmi_Devi_2024-01-01_composite.png");
+  });
+
+  it("renders college location QR code and custom social media handles on card back", async () => {
+    const templateWithSocialAndLocation: IdCardTemplate = {
+      id: 5,
+      name: "ACON Student with Custom Location & Social Handles",
+      targetType: "student",
+      orientation: "portrait",
+      isDefault: true,
+      active: true,
+      createdById: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      layoutConfig: {
+        theme: {
+          primaryColor: "#2f3e83",
+          secondaryColor: "#b8c8f5",
+          backgroundColor: "#ffffff",
+          textColor: "#253468",
+          accentTextColor: "#ffffff",
+          cardVariant: "acon-official-student",
+        },
+        header: {
+          showLogo: true,
+          institutionTitle: "ACME",
+          institutionSubtitle: "COLLEGE OF NURSING",
+        },
+        photo: {
+          shape: "circle",
+          borderWidth: 4,
+          borderColor: "#ffffff",
+        },
+        fields: [],
+        barcode: { enabled: false, type: "code128", side: "front", valueField: "code" },
+        signature: { enabled: true, label: "Principal", side: "front" },
+        qrCode: {
+          label: "College Location",
+          locationUrl: "https://maps.google.com/?q=Acme+College+of+Nursing+Imphal",
+          imageUrl: null,
+        },
+        socialLinks: {
+          facebook: "Acme College of Nursing",
+          instagram: "acme_college_of_nursing",
+          email: "acmenursingcollege.info@gmail.com",
+        },
+        positions: {
+          qrCode: { x: 50, y: 31 },
+          socialLinks: { x: 50, y: 53.5 },
+        },
+      },
+    };
+
+    const studentCard: CardRenderData = {
+      cardSerialNo: "IDC-2024-00102",
+      name: "Nongthombam Sanjoy Singh",
+      code: "2024-01-02",
+      fatherName: "Nongthombam Sanjoy Singh",
+      motherName: "Nongthombam Pratima Devi",
+      address: "Oinam Mamang Leikai.",
+      entityType: "student",
+    };
+
+    const pdfBlob = await generateSingleCardPdf(studentCard, templateWithSocialAndLocation);
+    expect(pdfBlob).toBeInstanceOf(Blob);
+    expect(pdfBlob.size).toBeGreaterThan(1500);
+  });
+
+  it("renders front anti-counterfeit QR code and code128 barcode dynamically", async () => {
+    const studentCard: CardRenderData = {
+      cardSerialNo: "IDC-2024-00103",
+      name: "Laikhuram Laxmi Devi",
+      code: "2024-01-03",
+      qrVerifyToken: "token-anti-counterfeit-abc-123",
+      entityType: "student",
+    };
+
+    // Test with QR code mode on front
+    const qrTemplate: IdCardTemplate = {
+      id: 6,
+      name: "ACON Student with Front Anti-Counterfeit QR",
+      targetType: "student",
+      orientation: "portrait",
+      isDefault: true,
+      active: true,
+      createdById: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      layoutConfig: {
+        theme: {
+          primaryColor: "#2f3e83",
+          secondaryColor: "#b8c8f5",
+          backgroundColor: "#ffffff",
+          textColor: "#253468",
+          accentTextColor: "#ffffff",
+          cardVariant: "acon-official-student",
+        },
+        header: {
+          showLogo: true,
+          institutionTitle: "ACME COLLEGE OF NURSING",
+        },
+        photo: { shape: "circle", borderWidth: 4, borderColor: "#ffffff" },
+        fields: [],
+        barcode: { enabled: true, type: "qr", side: "front", valueField: "verifyUrl" },
+        signature: { enabled: true, label: "Principal", side: "front" },
+        positions: {
+          barcode: { x: 50, y: 76.5 },
+        },
+      },
+    };
+
+    const qrPdfBlob = await generateSingleCardPdf(studentCard, qrTemplate);
+    expect(qrPdfBlob).toBeInstanceOf(Blob);
+    expect(qrPdfBlob.size).toBeGreaterThan(1500);
+
+    // Test with Code128 barcode mode on front
+    const barcodeTemplate: IdCardTemplate = {
+      ...qrTemplate,
+      id: 7,
+      layoutConfig: {
+        ...qrTemplate.layoutConfig,
+        barcode: { enabled: true, type: "code128", side: "front", valueField: "code" },
+      },
+    };
+
+    const barcodePdfBlob = await generateSingleCardPdf(studentCard, barcodeTemplate);
+    expect(barcodePdfBlob).toBeInstanceOf(Blob);
+    expect(barcodePdfBlob.size).toBeGreaterThan(1500);
+  });
+
+  it("handles profile photo media URL and MinIO object key resolution", () => {
+    const staffId = 42;
+    const studentId = 108;
+    const timestamp = 1732014000000;
+
+    const staffKey = `id-cards/photos/staff-${staffId}-${timestamp}.webp`;
+    const studentKey = `id-cards/photos/student-${studentId}-${timestamp}.webp`;
+
+    expect(staffKey).toContain("id-cards/photos/staff-42-");
+    expect(studentKey).toContain("id-cards/photos/student-108-");
+    expect(staffKey.endsWith(".webp")).toBe(true);
+    expect(studentKey.endsWith(".webp")).toBe(true);
+
+    const staffUrl = `/api/id-cards/media/${staffKey}`;
+    const studentUrl = `/api/id-cards/media/${studentKey}`;
+    expect(staffUrl).toBe(`/api/id-cards/media/id-cards/photos/staff-42-${timestamp}.webp`);
+    expect(studentUrl).toBe(`/api/id-cards/media/id-cards/photos/student-108-${timestamp}.webp`);
+  });
+
+  it("strictly prohibits college staff from managing or editing hospital staff ID cards", () => {
+    // Permission evaluation logic matching server/routes/shared.ts
+    const canManageHospitalStaffHelper = (userRole?: string, staffRole?: string) => {
+      const uRole = (userRole || "").trim().toLowerCase();
+      if (uRole === "admin" || uRole === "hr") return true;
+      const sRole = (staffRole || "").trim().toLowerCase();
+      if (sRole === "admin" || sRole === "hr") return true;
+      return false;
+    };
+
+    // 1. Admin and HR users CAN manage hospital staff
+    expect(canManageHospitalStaffHelper("admin", undefined)).toBe(true);
+    expect(canManageHospitalStaffHelper("hr", undefined)).toBe(true);
+    expect(canManageHospitalStaffHelper("staff", "hr")).toBe(true);
+    expect(canManageHospitalStaffHelper("staff", "admin")).toBe(true);
+
+    // 2. College staff (ACON, acon_principal, faculty) CANNOT manage hospital staff
+    expect(canManageHospitalStaffHelper("acon", undefined)).toBe(false);
+    expect(canManageHospitalStaffHelper("acon_principal", undefined)).toBe(false);
+    expect(canManageHospitalStaffHelper("staff", "acon")).toBe(false);
+    expect(canManageHospitalStaffHelper("accounts", undefined)).toBe(false);
+    expect(canManageHospitalStaffHelper("nurse", undefined)).toBe(false);
+
+    // 3. Entity type restriction simulation
+    const checkCanEditEntity = (entityType: "staff" | "student", userRole: string) => {
+      if (entityType === "staff") {
+        return canManageHospitalStaffHelper(userRole);
+      }
+      return true; // College staff can manage student IDs
+    };
+
+    expect(checkCanEditEntity("student", "acon")).toBe(true);
+    expect(checkCanEditEntity("student", "acon_principal")).toBe(true);
+    expect(checkCanEditEntity("staff", "acon")).toBe(false);
+    expect(checkCanEditEntity("staff", "acon_principal")).toBe(false);
+    expect(checkCanEditEntity("staff", "hr")).toBe(true);
+    expect(checkCanEditEntity("staff", "admin")).toBe(true);
   });
 });

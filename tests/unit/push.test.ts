@@ -29,7 +29,7 @@ describe('push policy', () => {
     expect(pushSubscriptionSchema.safeParse({ endpoint: 'https://fcm.googleapis.com/x', keys: { auth: 'a', p256dh: 'b' } }).success).toBe(false);
   });
   it('keeps notification links inside ERP', () => {
-    for (const link of ['//evil.test', '/\\evil.test', '/api/auth/sign-out', 'https://evil.test', '/magazine/admin']) {
+    for (const link of ['//evil.test', '/\\evil.test', '/api/auth/sign-out', 'https://evil.test', '/login']) {
       expect(safeNotificationLink(link)).toBe('/');
     }
     expect(safeNotificationLink('/hr/leaves?tab=pending')).toBe('/hr/leaves?tab=pending');

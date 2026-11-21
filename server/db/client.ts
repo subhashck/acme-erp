@@ -4,6 +4,7 @@ import * as schema from "./schema.ts";
 import * as inventorySchema from "./schema-inventory.ts";
 import * as capitalSchema from "./schema-capital.ts";
 import * as skillAssessmentSchema from "./schema-skill-assessment.ts";
+import * as aconSchema from "./schema-acon.ts";
 
 import path from "path";
 import fs from "fs";
@@ -54,6 +55,7 @@ const fullSchema = {
   ...inventorySchema,
   ...capitalSchema,
   ...skillAssessmentSchema,
+  ...aconSchema,
 };
 
 export const db = drizzle(pool, { schema: fullSchema });

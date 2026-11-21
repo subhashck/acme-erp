@@ -60,6 +60,16 @@ export function formatDateDdMonYyyy(val: string | Date | null | undefined): stri
         return `${d}-${MONTHS[m - 1]}-${y}`;
       }
     }
+
+    // YYYY-MM or YYYY/MM (Year and Month only, e.g. "2028-11")
+    const ymMatch = str.match(/^(\d{4})[\/\-](\d{1,2})$/);
+    if (ymMatch) {
+      const y = ymMatch[1];
+      const m = parseInt(ymMatch[2], 10);
+      if (m >= 1 && m <= 12) {
+        return `${MONTHS[m - 1]}-${y}`;
+      }
+    }
   }
 
   // Fallback to standard JavaScript Date

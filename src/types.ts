@@ -38,6 +38,7 @@ export type StaffRow = {
   bankAccountName?: string | null;
   salary?: number | null;
   userId?: string | null;
+  photoUrl?: string | null;
   isExecutive?: boolean;
   effectiveDate?: string | null;
   employmentType?: string | null;

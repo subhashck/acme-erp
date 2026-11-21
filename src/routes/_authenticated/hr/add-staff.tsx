@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import * as React from "react";
 import { ArrowLeft, BriefcaseBusiness, Check, ChevronLeft, ChevronRight, IdCard, Plus, Save, UserRound, Trash2, Calendar as CalendarIcon, Users } from "lucide-react";
 import { useForm, useFieldArray, Controller, type FieldPath } from "react-hook-form";
@@ -18,6 +18,9 @@ import { Calendar } from "../../../components/ui/calendar";
 import { Label } from "../../../ui/label";
 import { format, isValid, parseISO } from "date-fns";
 import CurrencyFormat from "react-currency-format";
+import { HrTenantProvider, useHrTenant } from "../../../lib/hr-tenant-context";
+import { HrTenantToggle } from "../../../components/hr/HrTenantToggle";
+import { CollegeFacultyOnboardingForm } from "../../../components/hr/CollegeFacultyOnboardingForm";
 
 function safeParseDate(value: string | Date | undefined | null): Date | undefined {
   if (!value) return undefined;
@@ -49,9 +52,43 @@ function normalizeDateString(dateVal: any): string {
 }
 
 export const Route = createFileRoute("/_authenticated/hr/add-staff")({
-  validateSearch: z.object({ staffId: z.number().optional() }),
-  component: AddStaff
+  validateSearch: z.object({
+    staffId: z.number().optional(),
+    institution: z.enum(["hospital", "college"]).optional(),
+  }),
+  component: AddStaffRoute,
 });
+
+function AddStaffRoute() {
+  const search = Route.useSearch();
+  return (
+    <HrTenantProvider initialTenant={search.institution}>
+      <AddStaffPage staffId={search.staffId} />
+    </HrTenantProvider>
+  );
+}
+
+function AddStaffPage({ staffId }: { staffId?: number }) {
+  const { activeTenant, canManageHospitalStaff } = useHrTenant();
+
+  if (activeTenant === "college" || (!canManageHospitalStaff && staffId === undefined)) {
+    return (
+      <div className="flex-1 space-y-6 p-6 max-w-5xl mx-auto">
+        <div className="flex items-center justify-between">
+          <Link to="/hr/staff-list" search={{ institution: "college" }}>
+            <Button variant="outline" size="sm" className="gap-2">
+              <ArrowLeft size={16} /> Back to Directory
+            </Button>
+          </Link>
+          {!staffId && <HrTenantToggle />}
+        </div>
+        <CollegeFacultyOnboardingForm staffId={staffId} />
+      </div>
+    );
+  }
+
+  return <HospitalAddStaffContent staffId={staffId} />;
+}
 
 const staffSchema = z.object({
   name: z.string().min(2, "Enter the employee name"),
@@ -203,9 +240,8 @@ const defaultValues: Partial<StaffFormInput> = {
 const hundredYearsAgo = new Date()
 hundredYearsAgo.setFullYear(hundredYearsAgo.getFullYear() - 100)
 
-function AddStaff() {
+function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
   const navigate = useNavigate();
-  const { staffId } = Route.useSearch();
   const isEditing = !!staffId;
   const rolesQuery = useRpcQuery<RoleTypeRow[]>(["masters-roles"], () => client.masters.roles.$get());
   const activeRoles = (rolesQuery.data ?? []).filter((r) => r.active).map((r) => r.name);
@@ -463,6 +499,7 @@ function AddStaff() {
     <ModuleLayout
       title={isEditing ? "Edit Staff" : "Add Staff"}
       description={isEditing ? "Update the employee profile, reporting line, and statutory IDs." : "Create a complete HR staff record."}
+      action={!isEditing && <HrTenantToggle />}
     >
       <form
         id="staff-form"

@@ -41,7 +41,6 @@ import {
   CalendarOff,
   FileBarChart,
   GraduationCap,
-  BookOpen,
   Award,
   FileQuestion,
   MonitorSmartphone,
@@ -281,6 +280,22 @@ const getBreadcrumbs = (pathname: string) => {
       } else if (repSub === "due-monthly-wise") {
         items.push({ label: "Due Report (Periodic)", to: "/college/reports/due-monthly-wise" });
       }
+    } else if (sub.startsWith("hr/")) {
+      items.push({ label: "Faculty & Staff (HR)", to: "/college/hr/faculty" });
+      const hrSub = sub.replace("hr/", "");
+      if (hrSub === "faculty" || hrSub.startsWith("faculty/")) {
+        items.push({ label: "Faculty Directory", to: "/college/hr/faculty" });
+      } else if (hrSub === "add-faculty") {
+        items.push({ label: "Onboard Faculty", to: "/college/hr/add-faculty" });
+      } else if (hrSub === "roster") {
+        items.push({ label: "Academic Roster", to: "/college/hr/roster" });
+      } else if (hrSub === "leaves") {
+        items.push({ label: "Faculty Leaves", to: "/college/hr/leaves" });
+      } else if (hrSub === "attendance") {
+        items.push({ label: "Campus Attendance", to: "/college/hr/attendance" });
+      } else if (hrSub === "payroll") {
+        items.push({ label: "College Payroll", to: "/college/hr/payroll" });
+      }
     }
     return items;
   }
@@ -355,6 +370,7 @@ function ShellContent({ session }: { session: any }) {
   const [frontOfficeOpen, setFrontOfficeOpen] = React.useState(false);
   const [collegeMastersOpen, setCollegeMastersOpen] = React.useState(false);
   const [collegeReportsOpen, setCollegeReportsOpen] = React.useState(false);
+  const [collegeHrOpen, setCollegeHrOpen] = React.useState(false);
   const [hrOpen, setHrOpen] = React.useState(false);
   const [assessmentsOpen, setAssessmentsOpen] = React.useState(false);
   const [doctorCbtOpen, setDoctorCbtOpen] = React.useState(false);
@@ -426,8 +442,6 @@ function ShellContent({ session }: { session: any }) {
     canViewDashboard,
     canViewRosterAndLeaves,
   } = useUserPermissions();
-  const magazineConfig = useRpcQuery<{ publicUrl: string | null }>(['magazine-service-config'], () => fetch('/api/public/magazine/config'));
-  const magazineUrl = magazineConfig.data?.publicUrl;
   const displayName = currentStaff?.name || session?.user?.name || session?.data?.user?.name;
 
   React.useEffect(() => {
@@ -435,6 +449,7 @@ function ShellContent({ session }: { session: any }) {
     if (location.pathname.startsWith("/college")) setCollegeOpen(true);
     if (location.pathname.startsWith("/front-office")) setFrontOfficeOpen(true);
     if (location.pathname.startsWith("/college/reports")) setCollegeReportsOpen(true);
+    if (location.pathname.startsWith("/college/hr")) setCollegeHrOpen(true);
     if (
       location.pathname.startsWith("/college/courses") ||
       location.pathname.startsWith("/college/academic-schedules") ||
@@ -885,7 +900,7 @@ function ShellContent({ session }: { session: any }) {
               </div>}
 
               {/* Collapsible HR group */}
-              {!isExternalDoctor && (canViewHr || canViewRosterAndLeaves) && (
+              {!isExternalDoctor && (canViewHr || canViewCollege || canViewRosterAndLeaves) && (
                 <div className="flex flex-col">
                   <button
                     onClick={(e) => {
@@ -903,13 +918,13 @@ function ShellContent({ session }: { session: any }) {
 
                   {hrOpen && (
                     <div className="mt-1 ml-4 pl-4 border-l border-border flex flex-col gap-1">
-                      {canViewHr && (
+                      {(canViewHr || canViewCollege) && (
                         <Link
                           to="/hr/staff-list"
                           className="flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
                           activeProps={{ className: "text-[hsl(174_88%_26%)] dark:text-teal-400 font-bold bg-muted" }}
                         >
-                          Employee Details
+                          Staff & Faculty Directory
                         </Link>
                       )}
                       {(canViewHr || canViewCollege || isAdmin) && (
@@ -1486,16 +1501,6 @@ function ShellContent({ session }: { session: any }) {
                 </div>
               )}
 
-              {/* E-Magazine */}
-              {!isExternalDoctor && magazineUrl && (
-                <a href={magazineUrl} target="_blank" rel="noopener noreferrer"
-                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                >
-                  <BookOpen size={18} />
-                  <span>E-Magazine</span>
-                </a>
-              )}
-
               <Link
                 to="/settings"
                 className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
@@ -1580,14 +1585,14 @@ function ShellContent({ session }: { session: any }) {
 
               {!isExternalDoctor && <div className="w-8 h-px bg-border my-2" />}
 
-              {!isExternalDoctor && (canViewHr || canViewRosterAndLeaves) && (
+              {!isExternalDoctor && (canViewHr || canViewCollege || canViewRosterAndLeaves) && (
                 <>
-                  {canViewHr && (
+                  {(canViewHr || canViewCollege) && (
                     <Link
                       to="/hr/staff-list"
                       className="flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                       activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground" }}
-                      title="Employee Details"
+                      title="Staff & Faculty Directory"
                     >
                       <Users size={20} />
                     </Link>
@@ -1897,15 +1902,6 @@ function ShellContent({ session }: { session: any }) {
                     <Users size={20} />
                   </Link>
                 </>
-              )}
-
-              {magazineUrl && (
-                <a href={magazineUrl} target="_blank" rel="noopener noreferrer"
-                  className="flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                  title="Electronic Magazine"
-                >
-                  <BookOpen size={20} />
-                </a>
               )}
 
               <Link

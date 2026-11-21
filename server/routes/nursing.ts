@@ -1837,6 +1837,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
         guardianAnnualIncome: nursingStudents.guardianAnnualIncome,
         status: nursingStudents.status,
         admissionDate: nursingStudents.admissionDate,
+        photoUrl: nursingStudents.photoUrl,
         createdAt: nursingStudents.createdAt,
         updatedAt: nursingStudents.updatedAt,
         batchYear: nursingBatches.academicYear,
@@ -4020,6 +4021,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
         referrerId: sql<number | null>`COALESCE(${nursingStudents.referrerId}, ${nursingApplicants.referrerId})`,
         referralAmount: sql<string | null>`COALESCE(${nursingStudents.referralAmount}, ${nursingApplicants.referralAmount})`,
         referralComments: sql<string | null>`COALESCE(${nursingStudents.referralComments}, ${nursingApplicants.referralComments})`,
+        photoUrl: nursingStudents.photoUrl,
         createdAt: nursingStudents.createdAt,
       })
       .from(nursingStudents)

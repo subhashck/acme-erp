@@ -121,12 +121,19 @@ import { Route as AuthenticatedCollegeStudentIdRouteImport } from './routes/_aut
 import { Route as AuthenticatedCollegeReportsDueStudentWiseRouteImport } from './routes/_authenticated/college/reports/due-student-wise'
 import { Route as AuthenticatedCollegeReportsDueMonthlyWiseRouteImport } from './routes/_authenticated/college/reports/due-monthly-wise'
 import { Route as AuthenticatedCollegeReportsDailyIncomeExpensesRouteImport } from './routes/_authenticated/college/reports/daily-income-expenses'
+import { Route as AuthenticatedCollegeHrRosterRouteImport } from './routes/_authenticated/college/hr/roster'
+import { Route as AuthenticatedCollegeHrPayrollRouteImport } from './routes/_authenticated/college/hr/payroll'
+import { Route as AuthenticatedCollegeHrLeavesRouteImport } from './routes/_authenticated/college/hr/leaves'
+import { Route as AuthenticatedCollegeHrFacultyRouteImport } from './routes/_authenticated/college/hr/faculty'
+import { Route as AuthenticatedCollegeHrAttendanceRouteImport } from './routes/_authenticated/college/hr/attendance'
+import { Route as AuthenticatedCollegeHrAddFacultyRouteImport } from './routes/_authenticated/college/hr/add-faculty'
 import { Route as AuthenticatedCapitalFacilityIdRouteImport } from './routes/_authenticated/capital/facility.$id'
 import { Route as AuthenticatedAssessmentsCertificatesAttemptIdRouteImport } from './routes/_authenticated/assessments/certificates.$attemptId'
 import { Route as AuthenticatedAccountsReportsNewRouteImport } from './routes/_authenticated/accounts/reports/new'
 import { Route as AuthenticatedAccountsReportsIdRouteImport } from './routes/_authenticated/accounts/reports/$id'
 import { Route as AuthenticatedPurchasesPurchaseOrdersIdEditRouteImport } from './routes/_authenticated/purchases/purchase-orders/$id_.edit'
 import { Route as AuthenticatedPurchasesGrnsGrnIdEditRouteImport } from './routes/_authenticated/purchases/grns/$grnId_.edit'
+import { Route as AuthenticatedCollegeHrFacultyIdRouteImport } from './routes/_authenticated/college/hr/faculty.$id'
 import { Route as AuthenticatedAccountsReportsEditIdRouteImport } from './routes/_authenticated/accounts/reports/edit.$id'
 import { Route as AuthenticatedPurchasesPurchaseOrdersIdGrnNewRouteImport } from './routes/_authenticated/purchases/purchase-orders/$id_.grn.new'
 
@@ -787,6 +794,42 @@ const AuthenticatedCollegeReportsDailyIncomeExpensesRoute =
     path: '/reports/daily-income-expenses',
     getParentRoute: () => AuthenticatedCollegeRoute,
   } as any)
+const AuthenticatedCollegeHrRosterRoute =
+  AuthenticatedCollegeHrRosterRouteImport.update({
+    id: '/hr/roster',
+    path: '/hr/roster',
+    getParentRoute: () => AuthenticatedCollegeRoute,
+  } as any)
+const AuthenticatedCollegeHrPayrollRoute =
+  AuthenticatedCollegeHrPayrollRouteImport.update({
+    id: '/hr/payroll',
+    path: '/hr/payroll',
+    getParentRoute: () => AuthenticatedCollegeRoute,
+  } as any)
+const AuthenticatedCollegeHrLeavesRoute =
+  AuthenticatedCollegeHrLeavesRouteImport.update({
+    id: '/hr/leaves',
+    path: '/hr/leaves',
+    getParentRoute: () => AuthenticatedCollegeRoute,
+  } as any)
+const AuthenticatedCollegeHrFacultyRoute =
+  AuthenticatedCollegeHrFacultyRouteImport.update({
+    id: '/hr/faculty',
+    path: '/hr/faculty',
+    getParentRoute: () => AuthenticatedCollegeRoute,
+  } as any)
+const AuthenticatedCollegeHrAttendanceRoute =
+  AuthenticatedCollegeHrAttendanceRouteImport.update({
+    id: '/hr/attendance',
+    path: '/hr/attendance',
+    getParentRoute: () => AuthenticatedCollegeRoute,
+  } as any)
+const AuthenticatedCollegeHrAddFacultyRoute =
+  AuthenticatedCollegeHrAddFacultyRouteImport.update({
+    id: '/hr/add-faculty',
+    path: '/hr/add-faculty',
+    getParentRoute: () => AuthenticatedCollegeRoute,
+  } as any)
 const AuthenticatedCapitalFacilityIdRoute =
   AuthenticatedCapitalFacilityIdRouteImport.update({
     id: '/$id',
@@ -822,6 +865,12 @@ const AuthenticatedPurchasesGrnsGrnIdEditRoute =
     id: '/purchases/grns/$grnId_/edit',
     path: '/purchases/grns/$grnId/edit',
     getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedCollegeHrFacultyIdRoute =
+  AuthenticatedCollegeHrFacultyIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => AuthenticatedCollegeHrFacultyRoute,
   } as any)
 const AuthenticatedAccountsReportsEditIdRoute =
   AuthenticatedAccountsReportsEditIdRouteImport.update({
@@ -930,6 +979,12 @@ export interface FileRoutesByFullPath {
   '/accounts/reports/new': typeof AuthenticatedAccountsReportsNewRoute
   '/assessments/certificates/$attemptId': typeof AuthenticatedAssessmentsCertificatesAttemptIdRoute
   '/capital/facility/$id': typeof AuthenticatedCapitalFacilityIdRoute
+  '/college/hr/add-faculty': typeof AuthenticatedCollegeHrAddFacultyRoute
+  '/college/hr/attendance': typeof AuthenticatedCollegeHrAttendanceRoute
+  '/college/hr/faculty': typeof AuthenticatedCollegeHrFacultyRouteWithChildren
+  '/college/hr/leaves': typeof AuthenticatedCollegeHrLeavesRoute
+  '/college/hr/payroll': typeof AuthenticatedCollegeHrPayrollRoute
+  '/college/hr/roster': typeof AuthenticatedCollegeHrRosterRoute
   '/college/reports/daily-income-expenses': typeof AuthenticatedCollegeReportsDailyIncomeExpensesRoute
   '/college/reports/due-monthly-wise': typeof AuthenticatedCollegeReportsDueMonthlyWiseRoute
   '/college/reports/due-student-wise': typeof AuthenticatedCollegeReportsDueStudentWiseRoute
@@ -953,6 +1008,7 @@ export interface FileRoutesByFullPath {
   '/purchases/grns/': typeof AuthenticatedPurchasesGrnsIndexRoute
   '/purchases/purchase-orders/': typeof AuthenticatedPurchasesPurchaseOrdersIndexRoute
   '/accounts/reports/edit/$id': typeof AuthenticatedAccountsReportsEditIdRoute
+  '/college/hr/faculty/$id': typeof AuthenticatedCollegeHrFacultyIdRoute
   '/purchases/grns/$grnId/edit': typeof AuthenticatedPurchasesGrnsGrnIdEditRoute
   '/purchases/purchase-orders/$id/edit': typeof AuthenticatedPurchasesPurchaseOrdersIdEditRoute
   '/purchases/purchase-orders/$id/grn/new': typeof AuthenticatedPurchasesPurchaseOrdersIdGrnNewRoute
@@ -1047,6 +1103,12 @@ export interface FileRoutesByTo {
   '/accounts/reports/new': typeof AuthenticatedAccountsReportsNewRoute
   '/assessments/certificates/$attemptId': typeof AuthenticatedAssessmentsCertificatesAttemptIdRoute
   '/capital/facility/$id': typeof AuthenticatedCapitalFacilityIdRoute
+  '/college/hr/add-faculty': typeof AuthenticatedCollegeHrAddFacultyRoute
+  '/college/hr/attendance': typeof AuthenticatedCollegeHrAttendanceRoute
+  '/college/hr/faculty': typeof AuthenticatedCollegeHrFacultyRouteWithChildren
+  '/college/hr/leaves': typeof AuthenticatedCollegeHrLeavesRoute
+  '/college/hr/payroll': typeof AuthenticatedCollegeHrPayrollRoute
+  '/college/hr/roster': typeof AuthenticatedCollegeHrRosterRoute
   '/college/reports/daily-income-expenses': typeof AuthenticatedCollegeReportsDailyIncomeExpensesRoute
   '/college/reports/due-monthly-wise': typeof AuthenticatedCollegeReportsDueMonthlyWiseRoute
   '/college/reports/due-student-wise': typeof AuthenticatedCollegeReportsDueStudentWiseRoute
@@ -1070,6 +1132,7 @@ export interface FileRoutesByTo {
   '/purchases/grns': typeof AuthenticatedPurchasesGrnsIndexRoute
   '/purchases/purchase-orders': typeof AuthenticatedPurchasesPurchaseOrdersIndexRoute
   '/accounts/reports/edit/$id': typeof AuthenticatedAccountsReportsEditIdRoute
+  '/college/hr/faculty/$id': typeof AuthenticatedCollegeHrFacultyIdRoute
   '/purchases/grns/$grnId/edit': typeof AuthenticatedPurchasesGrnsGrnIdEditRoute
   '/purchases/purchase-orders/$id/edit': typeof AuthenticatedPurchasesPurchaseOrdersIdEditRoute
   '/purchases/purchase-orders/$id/grn/new': typeof AuthenticatedPurchasesPurchaseOrdersIdGrnNewRoute
@@ -1170,6 +1233,12 @@ export interface FileRoutesById {
   '/_authenticated/accounts/reports/new': typeof AuthenticatedAccountsReportsNewRoute
   '/_authenticated/assessments/certificates/$attemptId': typeof AuthenticatedAssessmentsCertificatesAttemptIdRoute
   '/_authenticated/capital/facility/$id': typeof AuthenticatedCapitalFacilityIdRoute
+  '/_authenticated/college/hr/add-faculty': typeof AuthenticatedCollegeHrAddFacultyRoute
+  '/_authenticated/college/hr/attendance': typeof AuthenticatedCollegeHrAttendanceRoute
+  '/_authenticated/college/hr/faculty': typeof AuthenticatedCollegeHrFacultyRouteWithChildren
+  '/_authenticated/college/hr/leaves': typeof AuthenticatedCollegeHrLeavesRoute
+  '/_authenticated/college/hr/payroll': typeof AuthenticatedCollegeHrPayrollRoute
+  '/_authenticated/college/hr/roster': typeof AuthenticatedCollegeHrRosterRoute
   '/_authenticated/college/reports/daily-income-expenses': typeof AuthenticatedCollegeReportsDailyIncomeExpensesRoute
   '/_authenticated/college/reports/due-monthly-wise': typeof AuthenticatedCollegeReportsDueMonthlyWiseRoute
   '/_authenticated/college/reports/due-student-wise': typeof AuthenticatedCollegeReportsDueStudentWiseRoute
@@ -1193,6 +1262,7 @@ export interface FileRoutesById {
   '/_authenticated/purchases/grns/': typeof AuthenticatedPurchasesGrnsIndexRoute
   '/_authenticated/purchases/purchase-orders/': typeof AuthenticatedPurchasesPurchaseOrdersIndexRoute
   '/_authenticated/accounts/reports/edit/$id': typeof AuthenticatedAccountsReportsEditIdRoute
+  '/_authenticated/college/hr/faculty/$id': typeof AuthenticatedCollegeHrFacultyIdRoute
   '/_authenticated/purchases/grns/$grnId_/edit': typeof AuthenticatedPurchasesGrnsGrnIdEditRoute
   '/_authenticated/purchases/purchase-orders/$id_/edit': typeof AuthenticatedPurchasesPurchaseOrdersIdEditRoute
   '/_authenticated/purchases/purchase-orders/$id_/grn/new': typeof AuthenticatedPurchasesPurchaseOrdersIdGrnNewRoute
@@ -1293,6 +1363,12 @@ export interface FileRouteTypes {
     | '/accounts/reports/new'
     | '/assessments/certificates/$attemptId'
     | '/capital/facility/$id'
+    | '/college/hr/add-faculty'
+    | '/college/hr/attendance'
+    | '/college/hr/faculty'
+    | '/college/hr/leaves'
+    | '/college/hr/payroll'
+    | '/college/hr/roster'
     | '/college/reports/daily-income-expenses'
     | '/college/reports/due-monthly-wise'
     | '/college/reports/due-student-wise'
@@ -1316,6 +1392,7 @@ export interface FileRouteTypes {
     | '/purchases/grns/'
     | '/purchases/purchase-orders/'
     | '/accounts/reports/edit/$id'
+    | '/college/hr/faculty/$id'
     | '/purchases/grns/$grnId/edit'
     | '/purchases/purchase-orders/$id/edit'
     | '/purchases/purchase-orders/$id/grn/new'
@@ -1410,6 +1487,12 @@ export interface FileRouteTypes {
     | '/accounts/reports/new'
     | '/assessments/certificates/$attemptId'
     | '/capital/facility/$id'
+    | '/college/hr/add-faculty'
+    | '/college/hr/attendance'
+    | '/college/hr/faculty'
+    | '/college/hr/leaves'
+    | '/college/hr/payroll'
+    | '/college/hr/roster'
     | '/college/reports/daily-income-expenses'
     | '/college/reports/due-monthly-wise'
     | '/college/reports/due-student-wise'
@@ -1433,6 +1516,7 @@ export interface FileRouteTypes {
     | '/purchases/grns'
     | '/purchases/purchase-orders'
     | '/accounts/reports/edit/$id'
+    | '/college/hr/faculty/$id'
     | '/purchases/grns/$grnId/edit'
     | '/purchases/purchase-orders/$id/edit'
     | '/purchases/purchase-orders/$id/grn/new'
@@ -1532,6 +1616,12 @@ export interface FileRouteTypes {
     | '/_authenticated/accounts/reports/new'
     | '/_authenticated/assessments/certificates/$attemptId'
     | '/_authenticated/capital/facility/$id'
+    | '/_authenticated/college/hr/add-faculty'
+    | '/_authenticated/college/hr/attendance'
+    | '/_authenticated/college/hr/faculty'
+    | '/_authenticated/college/hr/leaves'
+    | '/_authenticated/college/hr/payroll'
+    | '/_authenticated/college/hr/roster'
     | '/_authenticated/college/reports/daily-income-expenses'
     | '/_authenticated/college/reports/due-monthly-wise'
     | '/_authenticated/college/reports/due-student-wise'
@@ -1555,6 +1645,7 @@ export interface FileRouteTypes {
     | '/_authenticated/purchases/grns/'
     | '/_authenticated/purchases/purchase-orders/'
     | '/_authenticated/accounts/reports/edit/$id'
+    | '/_authenticated/college/hr/faculty/$id'
     | '/_authenticated/purchases/grns/$grnId_/edit'
     | '/_authenticated/purchases/purchase-orders/$id_/edit'
     | '/_authenticated/purchases/purchase-orders/$id_/grn/new'
@@ -2354,6 +2445,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCollegeReportsDailyIncomeExpensesRouteImport
       parentRoute: typeof AuthenticatedCollegeRoute
     }
+    '/_authenticated/college/hr/roster': {
+      id: '/_authenticated/college/hr/roster'
+      path: '/hr/roster'
+      fullPath: '/college/hr/roster'
+      preLoaderRoute: typeof AuthenticatedCollegeHrRosterRouteImport
+      parentRoute: typeof AuthenticatedCollegeRoute
+    }
+    '/_authenticated/college/hr/payroll': {
+      id: '/_authenticated/college/hr/payroll'
+      path: '/hr/payroll'
+      fullPath: '/college/hr/payroll'
+      preLoaderRoute: typeof AuthenticatedCollegeHrPayrollRouteImport
+      parentRoute: typeof AuthenticatedCollegeRoute
+    }
+    '/_authenticated/college/hr/leaves': {
+      id: '/_authenticated/college/hr/leaves'
+      path: '/hr/leaves'
+      fullPath: '/college/hr/leaves'
+      preLoaderRoute: typeof AuthenticatedCollegeHrLeavesRouteImport
+      parentRoute: typeof AuthenticatedCollegeRoute
+    }
+    '/_authenticated/college/hr/faculty': {
+      id: '/_authenticated/college/hr/faculty'
+      path: '/hr/faculty'
+      fullPath: '/college/hr/faculty'
+      preLoaderRoute: typeof AuthenticatedCollegeHrFacultyRouteImport
+      parentRoute: typeof AuthenticatedCollegeRoute
+    }
+    '/_authenticated/college/hr/attendance': {
+      id: '/_authenticated/college/hr/attendance'
+      path: '/hr/attendance'
+      fullPath: '/college/hr/attendance'
+      preLoaderRoute: typeof AuthenticatedCollegeHrAttendanceRouteImport
+      parentRoute: typeof AuthenticatedCollegeRoute
+    }
+    '/_authenticated/college/hr/add-faculty': {
+      id: '/_authenticated/college/hr/add-faculty'
+      path: '/hr/add-faculty'
+      fullPath: '/college/hr/add-faculty'
+      preLoaderRoute: typeof AuthenticatedCollegeHrAddFacultyRouteImport
+      parentRoute: typeof AuthenticatedCollegeRoute
+    }
     '/_authenticated/capital/facility/$id': {
       id: '/_authenticated/capital/facility/$id'
       path: '/$id'
@@ -2395,6 +2528,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/purchases/grns/$grnId/edit'
       preLoaderRoute: typeof AuthenticatedPurchasesGrnsGrnIdEditRouteImport
       parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/college/hr/faculty/$id': {
+      id: '/_authenticated/college/hr/faculty/$id'
+      path: '/$id'
+      fullPath: '/college/hr/faculty/$id'
+      preLoaderRoute: typeof AuthenticatedCollegeHrFacultyIdRouteImport
+      parentRoute: typeof AuthenticatedCollegeHrFacultyRoute
     }
     '/_authenticated/accounts/reports/edit/$id': {
       id: '/_authenticated/accounts/reports/edit/$id'
@@ -2445,6 +2585,20 @@ const AuthenticatedAssessmentsRouteWithChildren =
     AuthenticatedAssessmentsRouteChildren,
   )
 
+interface AuthenticatedCollegeHrFacultyRouteChildren {
+  AuthenticatedCollegeHrFacultyIdRoute: typeof AuthenticatedCollegeHrFacultyIdRoute
+}
+
+const AuthenticatedCollegeHrFacultyRouteChildren: AuthenticatedCollegeHrFacultyRouteChildren =
+  {
+    AuthenticatedCollegeHrFacultyIdRoute: AuthenticatedCollegeHrFacultyIdRoute,
+  }
+
+const AuthenticatedCollegeHrFacultyRouteWithChildren =
+  AuthenticatedCollegeHrFacultyRoute._addFileChildren(
+    AuthenticatedCollegeHrFacultyRouteChildren,
+  )
+
 interface AuthenticatedCollegeRouteChildren {
   AuthenticatedCollegeAcademicSchedulesRoute: typeof AuthenticatedCollegeAcademicSchedulesRoute
   AuthenticatedCollegeAdmissionsRoute: typeof AuthenticatedCollegeAdmissionsRoute
@@ -2459,6 +2613,12 @@ interface AuthenticatedCollegeRouteChildren {
   AuthenticatedCollegeStudentsRoute: typeof AuthenticatedCollegeStudentsRoute
   AuthenticatedCollegeSubjectsRoute: typeof AuthenticatedCollegeSubjectsRoute
   AuthenticatedCollegeIndexRoute: typeof AuthenticatedCollegeIndexRoute
+  AuthenticatedCollegeHrAddFacultyRoute: typeof AuthenticatedCollegeHrAddFacultyRoute
+  AuthenticatedCollegeHrAttendanceRoute: typeof AuthenticatedCollegeHrAttendanceRoute
+  AuthenticatedCollegeHrFacultyRoute: typeof AuthenticatedCollegeHrFacultyRouteWithChildren
+  AuthenticatedCollegeHrLeavesRoute: typeof AuthenticatedCollegeHrLeavesRoute
+  AuthenticatedCollegeHrPayrollRoute: typeof AuthenticatedCollegeHrPayrollRoute
+  AuthenticatedCollegeHrRosterRoute: typeof AuthenticatedCollegeHrRosterRoute
   AuthenticatedCollegeReportsDailyIncomeExpensesRoute: typeof AuthenticatedCollegeReportsDailyIncomeExpensesRoute
   AuthenticatedCollegeReportsDueMonthlyWiseRoute: typeof AuthenticatedCollegeReportsDueMonthlyWiseRoute
   AuthenticatedCollegeReportsDueStudentWiseRoute: typeof AuthenticatedCollegeReportsDueStudentWiseRoute
@@ -2483,6 +2643,13 @@ const AuthenticatedCollegeRouteChildren: AuthenticatedCollegeRouteChildren = {
   AuthenticatedCollegeStudentsRoute: AuthenticatedCollegeStudentsRoute,
   AuthenticatedCollegeSubjectsRoute: AuthenticatedCollegeSubjectsRoute,
   AuthenticatedCollegeIndexRoute: AuthenticatedCollegeIndexRoute,
+  AuthenticatedCollegeHrAddFacultyRoute: AuthenticatedCollegeHrAddFacultyRoute,
+  AuthenticatedCollegeHrAttendanceRoute: AuthenticatedCollegeHrAttendanceRoute,
+  AuthenticatedCollegeHrFacultyRoute:
+    AuthenticatedCollegeHrFacultyRouteWithChildren,
+  AuthenticatedCollegeHrLeavesRoute: AuthenticatedCollegeHrLeavesRoute,
+  AuthenticatedCollegeHrPayrollRoute: AuthenticatedCollegeHrPayrollRoute,
+  AuthenticatedCollegeHrRosterRoute: AuthenticatedCollegeHrRosterRoute,
   AuthenticatedCollegeReportsDailyIncomeExpensesRoute:
     AuthenticatedCollegeReportsDailyIncomeExpensesRoute,
   AuthenticatedCollegeReportsDueMonthlyWiseRoute:

@@ -233,3 +233,27 @@ export async function saveCardBackgroundTemplate(
   return objectKey;
 }
 
+/**
+ * Save an ID card QR code image (e.g. for College Location)
+ */
+export async function saveCardQrCodeImage(
+  file: File,
+  templateId: string | number
+): Promise<string> {
+  const rawBuffer = Buffer.from(await file.arrayBuffer());
+  const optimizedBuffer = await sharp(rawBuffer)
+    .rotate()
+    .resize({
+      width: 800,
+      height: 800,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .png()
+    .toBuffer();
+
+  const objectKey = `id-cards/templates/${templateId}-qr-${Date.now()}.png`;
+  await uploadToMinio(optimizedBuffer, objectKey, "image/png");
+  return objectKey;
+}
+

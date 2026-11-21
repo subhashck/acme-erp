@@ -21,7 +21,7 @@ export const pushSubscriptionSchema = z.object({
 export function safeNotificationLink(value: string | null | undefined) {
   if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\r\n]/.test(value)) return '/';
   const url = new URL(value, 'https://erp.invalid');
-  return url.origin === 'https://erp.invalid' && !/^\/(api|login|magazine)(\/|$)/.test(url.pathname)
+  return url.origin === 'https://erp.invalid' && !/^\/(api|login)(\/|$)/.test(url.pathname)
     ? url.pathname + url.search + url.hash : '/';
 }
 

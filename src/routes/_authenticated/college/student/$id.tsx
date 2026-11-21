@@ -29,7 +29,8 @@ import {
   Building2,
   Briefcase,
   IndianRupee,
-  AlertCircle
+  AlertCircle,
+  Camera,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/ui/card";
 import { Button } from "@/ui/button";
@@ -45,6 +46,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { CollegeReceiptDialog } from "@/components/college/CollegeReceiptDialog";
 import { printCollegeReceipt, downloadCollegeReceipt } from "@/lib/college-receipt-pdf";
+import { PhotoCaptureDialog } from "@/components/id-cards/PhotoCaptureDialog";
 import { Printer } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/college/student/$id")({
@@ -232,6 +234,7 @@ function StudentProfilePage() {
   const [activeTab, setActiveTab] = React.useState<"info" | "docs" | "fees" | "attendance">("info");
   const [docModalOpen, setDocModalOpen] = React.useState(false);
   const [editModalOpen, setEditModalOpen] = React.useState(false);
+  const [photoModalOpen, setPhotoModalOpen] = React.useState(false);
   const [collectFeeDialogOpen, setCollectFeeDialogOpen] = React.useState(false);
 
   const { data: student, isLoading, isError } = useQuery<any>({
@@ -355,6 +358,31 @@ function StudentProfilePage() {
               <ArrowLeft size={16} className="mr-1" /> Back
             </Button>
           </Link>
+
+          {/* Student Profile Photo with Camera / Upload Trigger */}
+          <button
+            type="button"
+            onClick={() => setPhotoModalOpen(true)}
+            className="relative group w-14 h-16 rounded-xl border-2 border-border overflow-hidden bg-muted shadow-xs shrink-0 cursor-pointer hover:ring-2 hover:ring-teal-500/50 transition text-left"
+            title="Click to take camera photo or upload from MinIO"
+          >
+            {student.photoUrl ? (
+              <img
+                src={student.photoUrl}
+                alt={student.name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground bg-teal-50 dark:bg-teal-950/30 text-[8px] font-bold text-teal-700 dark:text-teal-300">
+                <Camera size={18} className="mb-0.5 opacity-80" />
+                <span>PHOTO</span>
+              </div>
+            )}
+            <div className="absolute inset-0 bg-teal-600/80 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white">
+              <Camera size={18} />
+            </div>
+          </button>
+
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2 text-foreground">
@@ -391,6 +419,15 @@ function StudentProfilePage() {
 
         {/* Action Controls */}
         <div className="flex items-center gap-2.5 self-stretch sm:self-auto justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPhotoModalOpen(true)}
+            className="flex items-center gap-1.5 text-xs h-9 text-teal-700 dark:text-teal-400 border-teal-300 dark:border-teal-800"
+          >
+            <Camera size={14} /> Update Photo
+          </Button>
+
           <Button
             variant="outline"
             size="sm"
@@ -1335,6 +1372,23 @@ function StudentProfilePage() {
           queryClient.invalidateQueries({ queryKey: ["nursing"] });
         }}
       />
+
+      {/* Student Photo Camera Capture & MinIO Storage Dialog */}
+      {student && (
+        <PhotoCaptureDialog
+          isOpen={photoModalOpen}
+          onClose={() => setPhotoModalOpen(false)}
+          entityType="student"
+          entityId={student.id}
+          entityName={student.name}
+          entityCode={student.enrollmentNo}
+          currentPhotoUrl={student.photoUrl}
+          onSuccess={(newPhotoUrl) => {
+            queryClient.invalidateQueries({ queryKey: ["nursing", "student", studentId] });
+            queryClient.invalidateQueries({ queryKey: ["id-card-entities"] });
+          }}
+        />
+      )}
     </div>
   );
 }

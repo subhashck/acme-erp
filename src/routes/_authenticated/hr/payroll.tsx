@@ -18,12 +18,34 @@ import { useUserPermissions } from "../../../lib/permissions";
 import { Autocomplete } from "../../../ui/autocomplete";
 import { cn } from "@/utils/cn";
 import { PayrollWorkflowApprovals } from "../../../components/hr/PayrollWorkflowApprovals";
+import { HrTenantProvider, useHrTenant } from "../../../lib/hr-tenant-context";
+import { HrTenantToggle } from "../../../components/hr/HrTenantToggle";
+import { CollegePayrollManagement } from "../../../components/hr/CollegePayrollManagement";
 
 export const Route = createFileRoute("/_authenticated/hr/payroll")({
-  validateSearch: (search: Record<string, unknown>): { tab?: "security-deposit" } =>
-    search.tab === "security-deposit" ? { tab: "security-deposit" } : {},
-  component: PayrollPage,
+  validateSearch: (search: Record<string, unknown>): { tab?: "security-deposit"; institution?: "hospital" | "college" } => ({
+    ...(search.tab === "security-deposit" ? { tab: "security-deposit" } : {}),
+    ...(search.institution === "hospital" || search.institution === "college" ? { institution: search.institution } : {}),
+  }),
+  component: PayrollRoute,
 });
+
+function PayrollRoute() {
+  const search = Route.useSearch();
+  return (
+    <HrTenantProvider initialTenant={search?.institution}>
+      <PayrollPageWrapper />
+    </HrTenantProvider>
+  );
+}
+
+function PayrollPageWrapper() {
+  const { activeTenant } = useHrTenant();
+  if (activeTenant === "college") {
+    return <CollegePayrollManagement />;
+  }
+  return <PayrollPage />;
+}
 
 interface PayslipRow extends Record<string, unknown> {
   id: number;
@@ -846,27 +868,30 @@ function PayrollPage() {
       title="Payroll & Payslips"
       description="Generate monthly payroll, access generated payslips, and manage employee salary structures & security deposits."
       action={
-        activeTab === "payslips" ? (
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={handleExport}
-              disabled={exporting || !filterMonth || filteredPayslips.length === 0}
-              variant="outline"
-              size="default"
-              className="gap-2 text-xs h-9 rounded-xl font-medium shadow-2xs hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 dark:hover:border-emerald-800 transition-colors cursor-pointer"
-              title={!filterMonth ? "Select a month to enable Excel export" : `Export payroll for ${formatMonthMonYy(filterMonth)}`}
-            >
-              <FileDown size={14} className={exporting ? "animate-bounce" : ""} />
-              {exporting ? "Exporting..." : filterMonth ? `Export Excel (${formatMonthMonYy(filterMonth)})` : "Export Excel"}
-            </Button>
-
-            {isAdminOrHr && (
-              <Button onClick={() => { setGenerationResult(null); setShowForm(true); }} className="gap-2 h-9 rounded-xl shadow-2xs cursor-pointer">
-                <Plus size={16} /> Generate Payroll
+        <div className="flex flex-wrap items-center gap-2">
+          <HrTenantToggle />
+          {activeTab === "payslips" ? (
+            <div className="flex items-center gap-2">
+              <Button
+                onClick={handleExport}
+                disabled={exporting || !filterMonth || filteredPayslips.length === 0}
+                variant="outline"
+                size="default"
+                className="gap-2 text-xs h-9 rounded-xl font-medium shadow-2xs hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 dark:hover:border-emerald-800 transition-colors cursor-pointer"
+                title={!filterMonth ? "Select a month to enable Excel export" : `Export payroll for ${formatMonthMonYy(filterMonth)}`}
+              >
+                <FileDown size={14} className={exporting ? "animate-bounce" : ""} />
+                {exporting ? "Exporting..." : filterMonth ? `Export Excel (${formatMonthMonYy(filterMonth)})` : "Export Excel"}
               </Button>
-            )}
-          </div>
-        ) : undefined
+
+              {isAdminOrHr && (
+                <Button onClick={() => { setGenerationResult(null); setShowForm(true); }} className="gap-2 h-9 rounded-xl shadow-2xs cursor-pointer">
+                  <Plus size={16} /> Generate Payroll
+                </Button>
+              )}
+            </div>
+          ) : undefined}
+        </div>
       }
     >
       <div className="space-y-6">

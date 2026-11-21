@@ -58,7 +58,7 @@ export default defineConfig({
         // Keep the complete app shell available for offline launch.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: "index.html",
-        navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/magazine(?:-api)?(?:\/|$)/],
+        navigateFallbackDenylist: [/^\/api(?:\/|$)/],
         cleanupOutdatedCaches: true,
         runtimeCaching: [],
       },
@@ -80,8 +80,6 @@ export default defineConfig({
     port: 5173,
     allowedHosts: true,
     proxy: {
-      "/magazine-api": { target: "http://localhost:8790", changeOrigin: true },
-      "/magazine": { target: "http://localhost:5175", changeOrigin: true },
       "/api": {
         target: "http://localhost:8787",
         changeOrigin: true,

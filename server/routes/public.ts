@@ -23,8 +23,6 @@ import {
   dailyPaymentChannels,
   user,
 } from "../db/schema.ts";
-import { fetchPublishedMagazineIssues, isMagazineEnabled } from "../services/magazine-feed.ts";
-import { getHospitalSettingsFromDb } from "../services/hospital-settings.ts";
 
 // ---------------------------------------------------------------------------
 // HMAC helpers (Web Crypto — available natively in Node 18+)
@@ -241,15 +239,4 @@ export const publicRoutes = new Hono()
       // Include expiry so the frontend can display it
       _linkExpiresAt: payload.expiresAt,
     });
-  })
-
-  // ERP owns only promotion; publishing and media are served by Magazine.
-  .get('/public/magazine/config', (c) => {
-    const publicUrl = isMagazineEnabled() ? process.env.MAGAZINE_PUBLIC_URL : undefined;
-    return c.json({ publicUrl: publicUrl ? new URL('/magazine', publicUrl).href : null });
-  })
-  .get('/public/magazine', async (c) => {
-    const settings = await getHospitalSettingsFromDb();
-    return c.json(settings.showPublishedMagazines ? await fetchPublishedMagazineIssues() : []);
-  })
-  .get('/public/magazine/*', c => c.json({ error: 'ERP Magazine issues have been retired' }, 410));
+  });

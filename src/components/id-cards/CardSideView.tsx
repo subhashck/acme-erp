@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import QRCode from "qrcode";
-import { QrCode as QrIcon, Move } from "lucide-react";
+import { QrCode as QrIcon, Move, ShieldCheck } from "lucide-react";
+import { BarcodeSvg } from "./BarcodeSvg";
 import type {
   IdCardLayoutConfig,
   IdCardPositionsConfig,
@@ -175,12 +176,21 @@ export function CardSideView({
   const primaryColor = config.theme?.primaryColor || (isAconStudent ? "#2f3e83" : "#0284c7");
   const secondaryColor = config.theme?.secondaryColor || (isAconStudent ? "#b8c8f5" : "#0f172a");
 
-  // In the attached template, the QR code on the back says "College Location"
-  const qrTargetUrl = isAconStudent
-    ? "https://maps.google.com/?q=Acme+College+of+Nursing+Imphal"
-    : typeof window !== "undefined"
+  const isLocationQr = config.qrCode?.type === "location";
+  const isBarcodeVertical =
+    config.barcode?.orientation === "vertical" ||
+    (isAconStudent && config.barcode?.orientation !== "horizontal");
+
+  // Tamper-evident anti-counterfeit live verification link
+  const liveVerifyUrl = typeof window !== "undefined"
     ? `${window.location.origin}/verify/id/${card.qrVerifyToken || "sample"}`
     : `https://acmehospital.com/verify/id/${card.cardSerialNo || "sample"}`;
+
+  const qrTargetUrl = isLocationQr
+    ? config.qrCode?.locationUrl || "https://maps.google.com/?q=Acme+College+of+Nursing+Imphal"
+    : liveVerifyUrl;
+
+  const [verifyQrDataUrl, setVerifyQrDataUrl] = useState<string>("");
 
   useEffect(() => {
     QRCode.toDataURL(qrTargetUrl, {
@@ -192,12 +202,24 @@ export function CardSideView({
       .catch(() => {});
   }, [qrTargetUrl, isAconStudent]);
 
+  useEffect(() => {
+    QRCode.toDataURL(liveVerifyUrl, {
+      margin: 0,
+      width: 140,
+      color: { dark: isAconStudent ? "#ffffff" : "#0f172a", light: "#00000000" },
+    })
+      .then(setVerifyQrDataUrl)
+      .catch(() => {});
+  }, [liveVerifyUrl, isAconStudent]);
+
   // Dimensions matching standard CR80 ISO ratio
   const cardStyle: React.CSSProperties = isLandscape
     ? { width: "360px", height: "228px" }
     : { width: "230px", height: "365px" };
 
-  const batchValidity = card.academicYear || card.validUntil || card.department || "2024-2028";
+  const batchValidity = card.validUntil
+    ? formatDateDdMonYyyy(card.validUntil)
+    : card.academicYear || card.department || "2024-2028";
 
   return (
     <div
@@ -268,14 +290,14 @@ export function CardSideView({
             {/* 3. Detail Rows (Draggable) */}
             <DraggableItem
               id="details"
-              defaultPos={{ x: 6, y: 63 }}
+              defaultPos={isBarcodeVertical ? { x: 13, y: 63 } : { x: 6, y: 63 }}
               currentPos={config.positions?.details}
               isDesignerMode={isDesignerMode}
               onPositionChange={onPositionChange}
               label="Details Block"
               isCentered={false}
               cardRef={cardRef}
-              className="w-[88%]"
+              className={isBarcodeVertical ? "w-[82%]" : "w-[88%]"}
             >
               <div className="space-y-0.5 text-[8.5px] font-medium text-white drop-shadow-xs">
                 <div className="grid grid-cols-[68px_10px_1fr] items-baseline">
@@ -300,6 +322,65 @@ export function CardSideView({
                 </div>
               </div>
             </DraggableItem>
+
+            {/* 3. Anti-Counterfeit Verification Barcode / QR (Draggable) */}
+            {config.barcode?.enabled !== false && (
+              <DraggableItem
+                id="barcode"
+                defaultPos={isBarcodeVertical ? { x: 5.5, y: 78 } : { x: 50, y: 76.5 }}
+                currentPos={config.positions?.barcode}
+                isDesignerMode={isDesignerMode}
+                onPositionChange={onPositionChange}
+                label={isBarcodeVertical ? "Vertical QR" : "Verification QR"}
+                isCentered={!isBarcodeVertical}
+                cardRef={cardRef}
+                onSnapChange={setIsCenterSnapped}
+                className={isBarcodeVertical ? "select-none" : "text-center flex flex-col items-center"}
+              >
+                {isBarcodeVertical ? (
+                  <div className="-rotate-90 origin-top-left flex items-center gap-1.5 whitespace-nowrap select-none">
+                    <div className="w-5.5 h-5.5 shrink-0 flex items-center justify-center">
+                      {verifyQrDataUrl ? (
+                        <img src={verifyQrDataUrl} alt="Verify QR" className="w-full h-full object-contain" />
+                      ) : (
+                        <QrIcon className="w-4 h-4 text-white" />
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 leading-none text-white drop-shadow-xs">
+                      <span className="text-[5.5px] font-bold uppercase flex items-center gap-0.5 tracking-wider">
+                        <ShieldCheck className="w-2 h-2 text-emerald-400 inline shrink-0" />
+                        VERIFY
+                      </span>
+                      <span className="text-[5.5px] font-mono font-bold tracking-wider opacity-90">
+                        {card.code || card.cardSerialNo}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 select-none text-white drop-shadow-xs">
+                    <div className="w-7 h-7 shrink-0 flex items-center justify-center">
+                      {verifyQrDataUrl ? (
+                        <img src={verifyQrDataUrl} alt="Verify QR" className="w-full h-full object-contain" />
+                      ) : (
+                        <QrIcon className="w-4 h-4 text-white" />
+                      )}
+                    </div>
+                    <div className="flex flex-col text-left leading-tight">
+                      <span className="text-[6px] font-bold uppercase flex items-center gap-0.5 tracking-wider">
+                        <ShieldCheck className="w-2.5 h-2.5 text-emerald-400 inline shrink-0" />
+                        VERIFY CREDENTIAL
+                      </span>
+                      <span className="text-[5.5px] font-mono font-bold tracking-wider opacity-90">
+                        {card.code || card.cardSerialNo}
+                      </span>
+                      <span className="text-[4.5px] text-white/80 font-mono">
+                        scan for authenticity
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </DraggableItem>
+            )}
 
             {/* 4. Authorized Signatory Designation & Signature (Draggable) */}
             {config.signature?.enabled !== false && (
@@ -397,6 +478,35 @@ export function CardSideView({
                     )}
                   </div>
                 </div>
+
+                {/* QR on Landscape Staff */}
+                {config.barcode?.enabled !== false && (
+                  <DraggableItem
+                    id="barcode"
+                    defaultPos={{ x: 58, y: 72 }}
+                    currentPos={config.positions?.barcode}
+                    isDesignerMode={isDesignerMode}
+                    onPositionChange={onPositionChange}
+                    label="Verification QR"
+                    cardRef={cardRef}
+                  >
+                    <div className="flex items-center gap-1 select-none">
+                      <div className="w-5.5 h-5.5 shrink-0 flex items-center justify-center">
+                        {verifyQrDataUrl ? (
+                          <img src={verifyQrDataUrl} alt="Verify QR" className="w-full h-full object-contain" />
+                        ) : (
+                          <QrIcon className="w-3.5 h-3.5 text-slate-700" />
+                        )}
+                      </div>
+                      <div className="flex flex-col text-left leading-none">
+                        <span className="text-[5px] font-bold text-slate-800 flex items-center gap-0.5">
+                          <ShieldCheck className="w-1.5 h-1.5 text-emerald-600 inline" /> VERIFIED
+                        </span>
+                        <span className="text-[4.5px] font-mono text-slate-500">{card.code}</span>
+                      </div>
+                    </div>
+                  </DraggableItem>
+                )}
               </div>
             ) : (
               <div className="flex flex-col items-center p-3 text-center flex-1 justify-center relative">
@@ -436,6 +546,37 @@ export function CardSideView({
                     {card.code}
                   </span>
                 </div>
+
+                {/* QR on Portrait Staff */}
+                {config.barcode?.enabled !== false && (
+                  <DraggableItem
+                    id="barcode"
+                    defaultPos={{ x: 50, y: 83 }}
+                    currentPos={config.positions?.barcode}
+                    isDesignerMode={isDesignerMode}
+                    onPositionChange={onPositionChange}
+                    label="Verification QR"
+                    isCentered={true}
+                    cardRef={cardRef}
+                    onSnapChange={setIsCenterSnapped}
+                  >
+                    <div className="flex items-center gap-1.5 mt-2 select-none">
+                      <div className="w-6 h-6 shrink-0 flex items-center justify-center">
+                        {verifyQrDataUrl ? (
+                          <img src={verifyQrDataUrl} alt="Verify QR" className="w-full h-full object-contain" />
+                        ) : (
+                          <QrIcon className="w-4 h-4 text-slate-700" />
+                        )}
+                      </div>
+                      <div className="flex flex-col text-left leading-none">
+                        <span className="text-[5.5px] font-bold text-slate-800 flex items-center gap-0.5">
+                          <ShieldCheck className="w-2 h-2 text-emerald-600 inline" /> VERIFIED ID
+                        </span>
+                        <span className="text-[5px] font-mono text-slate-500">{card.code}</span>
+                      </div>
+                    </div>
+                  </DraggableItem>
+                )}
               </div>
             )}
 
@@ -489,23 +630,134 @@ export function CardSideView({
               </div>
             </DraggableItem>
 
-            {/* 2. QR Code (Draggable) */}
+            {/* 2. QR Code & Location (Draggable) */}
             <DraggableItem
               id="qrCode"
-              defaultPos={{ x: 50, y: 36.7 }}
+              defaultPos={{ x: 50, y: 31 }}
               currentPos={config.positions?.qrCode}
               isDesignerMode={isDesignerMode}
               onPositionChange={onPositionChange}
-              label="QR Code"
+              label={isLocationQr ? "QR Code & Location" : "Anti-Counterfeit QR"}
               isCentered={true}
               cardRef={cardRef}
               onSnapChange={setIsCenterSnapped}
             >
-              <div className="w-[68px] h-[68px] flex items-center justify-center">
-                {qrDataUrl ? (
-                  <img src={qrDataUrl} alt="QR Code" className="w-full h-full object-contain" />
-                ) : (
-                  <QrIcon className="w-10 h-10 text-[#212f60]" />
+              <div className="flex flex-col items-center">
+                <span className="text-[9.5px] font-bold text-[#212f60] mb-1 tracking-tight select-none">
+                  {config.qrCode?.label || (isLocationQr ? "College Location" : "Scan to Verify Credential")}
+                </span>
+                <div className="w-[72px] h-[72px] bg-white rounded-lg p-1.5 shadow-sm flex items-center justify-center">
+                  {isLocationQr && config.qrCode?.imageUrl ? (
+                    <img
+                      src={config.qrCode.imageUrl}
+                      alt="College Location QR"
+                      className="w-full h-full object-contain rounded"
+                    />
+                  ) : qrDataUrl ? (
+                    <img src={qrDataUrl} alt="QR Code" className="w-full h-full object-contain" />
+                  ) : (
+                    <QrIcon className="w-10 h-10 text-[#212f60]" />
+                  )}
+                </div>
+                {!isLocationQr && (
+                  <span className="text-[6.5px] font-semibold text-[#212f60]/80 mt-0.5 tracking-tight flex items-center gap-0.5">
+                    <ShieldCheck className="w-2.5 h-2.5 text-emerald-600 inline shrink-0" />
+                    <span>Tamper-Evident Anti-Counterfeit</span>
+                  </span>
+                )}
+              </div>
+            </DraggableItem>
+
+            {/* 3. Social Media Handles (Draggable) */}
+            <DraggableItem
+              id="socialLinks"
+              defaultPos={{ x: 50, y: 53.5 }}
+              currentPos={config.positions?.socialLinks}
+              isDesignerMode={isDesignerMode}
+              onPositionChange={onPositionChange}
+              label="Social Media"
+              isCentered={true}
+              cardRef={cardRef}
+              onSnapChange={setIsCenterSnapped}
+            >
+              <div className="inline-flex flex-col items-start space-y-1 text-[#212f60]">
+                {/* Facebook */}
+                {(config.socialLinks?.facebook ?? "Acme College of Nursing") && (
+                  <div className="flex items-center gap-1.5 text-[8px] font-medium leading-none">
+                    <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="12" fill="#212f60" />
+                      <path d="M15.12 12.37l.43-2.79h-2.67V7.77c0-.77.38-1.51 1.58-1.51h1.22V3.88s-1.11-.19-2.17-.19c-2.21 0-3.66 1.34-3.66 3.77v2.12H7.4v2.79h2.45V19.5c.5.08 1.01.12 1.53.12.52 0 1.03-.04 1.53-.12v-7.13h2.21z" fill="#ffffff" />
+                    </svg>
+                    <span>{config.socialLinks?.facebook ?? "Acme College of Nursing"}</span>
+                  </div>
+                )}
+                {/* Instagram */}
+                {(config.socialLinks?.instagram ?? "acme_college_of_nursing") && (
+                  <div className="flex items-center gap-1.5 text-[8px] font-medium leading-none">
+                    <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="12" fill="#212f60" />
+                      <path d="M12 7.2c1.56 0 1.75.01 2.36.03.57.03.88.12 1.09.2.27.11.47.23.67.44.2.2.33.4.44.67.08.21.17.52.2 1.09.03.62.03.8.03 2.37s-.01 1.75-.03 2.36c-.03.57-.12.88-.2 1.09-.11.27-.23.47-.44.67-.2.2-.4.33-.67.44-.21.08-.52.17-1.09.2-.62.03-.8.03-2.37.03s-1.75-.01-2.36-.03c-.57-.03-.88-.12-1.09-.2-.27-.11-.47-.23-.67-.44-.2-.2-.33-.4-.44-.67-.08-.21-.17-.52-.2-1.09-.03-.62-.03-.8-.03-2.37s.01-1.75.03-2.36c.03-.57.12-.88.2-1.09.11-.27.23-.47.44-.67.2-.2.4-.33.67-.44.21-.08.52-.17 1.09-.2.62-.03.8-.03 2.37-.03M12 6c-1.59 0-1.79.01-2.42.04-.62.03-1.05.13-1.42.27-.39.15-.71.35-1.04.68-.32.32-.53.65-.68 1.04-.15.37-.24.8-.27 1.42C6.01 10.08 6 10.28 6 12s.01 1.92.04 2.55c.03.62.13 1.05.27 1.42.15.39.35.71.68 1.04.32.32.65.53 1.04.68.37.15.8.24 1.42.27.63.03.83.04 2.55.04s1.92-.01 2.55-.04c.62-.03 1.05-.13 1.42-.27.39-.15.71-.35 1.04-.68.32-.32.53-.65.68-1.04.15-.37.24-.8.27-1.42.03-.63.04-.83.04-2.55s-.01-1.92-.04-2.55c-.03-.62-.13-1.05-.27-1.42-.15-.39-.35-.71-.68-1.04-.32-.32-.65-.53-1.04-.68-.37-.15-.8-.24-1.42-.27C13.92 6.01 13.72 6 12 6zm0 2.92a3.08 3.08 0 100 6.16 3.08 3.08 0 000-6.16zm0 5.08a2 2 0 110-4 2 2 0 010 4zm3.92-5.32a.72.72 0 100 1.44.72.72 0 000-1.44z" fill="#ffffff" />
+                    </svg>
+                    <span>{config.socialLinks?.instagram ?? "acme_college_of_nursing"}</span>
+                  </div>
+                )}
+                {/* Email */}
+                {(config.socialLinks?.email ?? "acmenursingcollege.info@gmail.com") && (
+                  <div className="flex items-center gap-1.5 text-[8px] font-medium leading-none">
+                    <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="12" fill="#212f60" />
+                      <path d="M6.5 8.5h11c.28 0 .5.22.5.5v6c0 .28-.22.5-.5.5h-11a.5.5 0 01-.5-.5v-6c0-.28.22-.5.5-.5zm.5 1.2v.33l5 3.12 5-3.12v-.33H7zm10 5.3v-4.32l-4.74 2.96a.5.5 0 01-.52 0L7 10.68v4.32h10z" fill="#ffffff" />
+                    </svg>
+                    <span>{config.socialLinks?.email ?? "acmenursingcollege.info@gmail.com"}</span>
+                  </div>
+                )}
+              </div>
+            </DraggableItem>
+
+            {/* 4. Terms & Instructions (Draggable) */}
+            <DraggableItem
+              id="terms"
+              defaultPos={{ x: 50, y: 64.5 }}
+              currentPos={config.positions?.terms}
+              isDesignerMode={isDesignerMode}
+              onPositionChange={onPositionChange}
+              label="Terms & Instructions"
+              isCentered={true}
+              cardRef={cardRef}
+              onSnapChange={setIsCenterSnapped}
+              className="w-[90%]"
+            >
+              <div className="bg-white/95 rounded-xl p-2.5 shadow-sm border border-slate-100/60 text-[#212f60] text-[6.8px] leading-[1.32] select-none text-left whitespace-pre-line space-y-0.5">
+                {(() => {
+                  const rawText = (config.termsText ??
+                    "INSTRUCTIONS : 1) This card must be worn to display when in the College premises 2) This card is not transferable 3) In case of loss of identity card the holder of this card must intimate the Registrar's office immediately 4) Any one who finds this card is requested to deposit it with the Registrar's office 5) This card must be returned at the time of collection of result at the end of the academic year."
+                  ).replace(/\\n/g, "\n");
+
+                  const lines = rawText.split("\n");
+                  return lines.map((line, idx) => {
+                    const isFirst = idx === 0;
+                    if (isFirst && /^INSTRUCTIONS\s*:/i.test(line)) {
+                      const match = line.match(/^INSTRUCTIONS\s*:\s*/i);
+                      const prefix = match ? match[0] : "INSTRUCTIONS : ";
+                      const rest = line.slice(prefix.length);
+                      return (
+                        <div key={idx} className="leading-snug">
+                          <span className="font-extrabold tracking-tight">{prefix}</span>
+                          <span className="font-normal">{rest}</span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={idx} className="leading-snug">
+                        {line.trim() === "" ? "\u00A0" : line}
+                      </div>
+                    );
+                  });
+                })()}
+                {config.returnAddress && (
+                  <div className="text-[6px] font-medium text-[#212f60]/80 mt-1 border-t border-slate-100/80 pt-0.5 whitespace-normal">
+                    Return: {config.returnAddress}
+                  </div>
                 )}
               </div>
             </DraggableItem>
@@ -550,6 +802,20 @@ export function CardSideView({
                 <span className="font-mono text-slate-600">{card.cardSerialNo}</span>
               </div>
             </div>
+
+            {/* Terms & Return Address for Staff */}
+            {(config.termsText || config.returnAddress) && (
+              <div className="my-1.5 p-1.5 bg-slate-50/90 rounded border border-slate-100 text-[6.5px] text-slate-600 leading-tight select-none">
+                {config.termsText && (
+                  <div className="line-clamp-3 text-justify">{config.termsText}</div>
+                )}
+                {config.returnAddress && (
+                  <div className="text-[6px] text-slate-400 mt-0.5">
+                    Return to: {config.returnAddress}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* QR Code & Authorized Signatory Container */}
             <div className="flex items-end justify-between border-t border-slate-100 pt-2 mt-auto">

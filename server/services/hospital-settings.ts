@@ -14,7 +14,6 @@ export interface HospitalDbSettings {
   address?: string | null;
   emergencyPhone?: string | null;
   opdPhone?: string | null;
-  showPublishedMagazines: boolean;
   enableStaffCompetencyModule: boolean;
 }
 
@@ -23,11 +22,10 @@ const DEFAULT_SETTINGS: HospitalDbSettings = {
   tagline: "Excellence in Medical Care, Research & Healthcare Innovation",
   address: "123 Healthcare Ave, Medical District, Healthcare Campus",
   phone: "+91 98765 43210",
-  email: "editorial@acmehospital.com",
+  email: "contact@acmehospital.com",
   website: "www.acmehospital.com",
   emergencyPhone: "+91 98765 43211",
   opdPhone: "+91 98765 43212",
-  showPublishedMagazines: false,
   enableStaffCompetencyModule: true,
 };
 
@@ -43,18 +41,15 @@ export async function ensureHospitalSettingsTable(): Promise<void> {
         "tagline" TEXT DEFAULT 'Excellence in Medical Care, Research & Healthcare Innovation',
         "logo_url" TEXT,
         "phone" TEXT DEFAULT '+91 98765 43210',
-        "email" TEXT DEFAULT 'editorial@acmehospital.com',
+        "email" TEXT DEFAULT 'contact@acmehospital.com',
         "website" TEXT DEFAULT 'www.acmehospital.com',
         "address" TEXT DEFAULT '123 Healthcare Ave, Medical District, Healthcare Campus',
         "emergency_phone" TEXT DEFAULT '+91 98765 43211',
         "opd_phone" TEXT DEFAULT '+91 98765 43212',
-        "show_published_magazines" BOOLEAN NOT NULL DEFAULT FALSE,
         "enable_staff_competency_module" BOOLEAN NOT NULL DEFAULT TRUE,
         "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
         "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
       );
-      ALTER TABLE "public"."hospital_settings"
-        ADD COLUMN IF NOT EXISTS "show_published_magazines" BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE "public"."hospital_settings"
         ADD COLUMN IF NOT EXISTS "enable_staff_competency_module" BOOLEAN NOT NULL DEFAULT TRUE;
     `;

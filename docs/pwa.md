@@ -11,7 +11,7 @@ The production ERP build includes a web app manifest, home screen icons and a se
 
 ## Offline and updates
 
-Only packaged HTML, JavaScript, CSS, fonts and icons are precached. API responses, files fetched from APIs and external services are not cached by the service worker. `/api`, `/magazine` and `/magazine-api` are excluded from its SPA navigation fallback. The standalone Magazine service is separate.
+Only packaged HTML, JavaScript, CSS, fonts and icons are precached. API responses, files fetched from APIs and external services are not cached by the service worker. `/api` is excluded from its SPA navigation fallback.
 
 When the browser reports that it is offline, a connection screen blocks interaction and preserves the mounted page, including unsaved form state, until connectivity returns. A fresh offline launch can display this screen after a previous successful online visit. Hospital records, login and transactions still require the server; there is no offline transaction queue.
 
@@ -52,7 +52,6 @@ Implementation references: [Web Push library](https://github.com/web-push-libs/w
 3. Install, launch, sign in and check a deep link.
 4. Switch DevTools to offline and reload. Verify the connection screen and that API responses are absent from Cache Storage. Reconnect and confirm normal operation.
 5. Make a second build while the app remains open; return to the app and verify the update prompt. Dismiss it with a form in progress, then save and update.
-6. Confirm Magazine URLs and API requests continue to use the network.
 
 Icon source: `public/icons/acme-source.png`, the [original website favicon](https://acmefertilitycentre.com/wp-content/uploads/2024/10/A.png) from ACME Fertility Centre. Regenerate square PNG variants with `node scripts/generate-pwa-icons.mjs` after changing it. The maskable variant keeps the symbol inside the safe zone on a white background.
 

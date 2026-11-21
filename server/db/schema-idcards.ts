@@ -30,6 +30,7 @@ export interface IdCardBarcodeConfig {
   type: "code128" | "qr";
   side: "front" | "back";
   valueField: "code" | "verifyUrl";
+  orientation?: "horizontal" | "vertical";
 }
 
 export interface IdCardSignatureConfig {
@@ -58,6 +59,16 @@ export interface IdCardPositionsConfig {
   qrCode?: IdCardElementPosition;
   backDetails?: IdCardElementPosition;
   signature?: IdCardElementPosition;
+  socialLinks?: IdCardElementPosition;
+  terms?: IdCardElementPosition;
+}
+
+export interface IdCardQrCodeConfig {
+  type?: "verify" | "location";
+  imageUrl?: string | null;
+  locationUrl?: string;
+  label?: string;
+  showSecurityBadge?: boolean;
 }
 
 export interface IdCardLayoutConfig {
@@ -73,6 +84,7 @@ export interface IdCardLayoutConfig {
   signature: IdCardSignatureConfig;
   background?: IdCardBackgroundConfig;
   positions?: IdCardPositionsConfig;
+  qrCode?: IdCardQrCodeConfig;
   termsText?: string;
   returnAddress?: string;
   emergencyPhone?: string;

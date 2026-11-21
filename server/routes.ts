@@ -24,7 +24,6 @@ import { nursingRoutes } from "./routes/nursing.ts";
 import { inventoryRoutes } from "./routes/inventory.ts";
 import { transfersRoutes } from "./routes/transfers.ts";
 import { posRoutes } from "./routes/pos.ts";
-import { magazineIntegrationRoutes } from "./routes/magazine-integration.ts";
 import { frontOfficeRoutes } from "./routes/front-office.ts";
 import { capitalRoutes } from "./routes/capital.ts";
 import { skillAssessmentRoutes } from "./routes/skill-assessment.ts";
@@ -32,6 +31,8 @@ import { closingStockSyncRoutes } from "./routes/closing-stock-sync.ts";
 import { mobilePinAuthRoutes } from "./routes/mobile-pin-auth.ts";
 import { doctorCbtRoutes } from "./routes/doctor-cbt.ts";
 import { idCardRoutes } from "./routes/id-cards.ts";
+import { collegeHrRoutes } from "./routes/college-hr.ts";
+import { staffTransferRoutes } from "./routes/staff-transfer.ts";
 
 export const api = new Hono<AuthEnv>()
   .route("/", dashboardRoutes)
@@ -58,13 +59,14 @@ export const api = new Hono<AuthEnv>()
   .route("/", inventoryRoutes)
   .route("/", transfersRoutes)
   .route("/", posRoutes)
-  .route("/", magazineIntegrationRoutes)
   .route("/", frontOfficeRoutes)
   .route("/", capitalRoutes)
   .route("/", skillAssessmentRoutes)
   .route("/", closingStockSyncRoutes)
   .route("/", doctorCbtRoutes)
   .route("/", idCardRoutes)
+  .route("/", collegeHrRoutes)
+  .route("/", staffTransferRoutes)
   .route("/mobile-pin-auth", mobilePinAuthRoutes);
 
 export type AppType = typeof api;

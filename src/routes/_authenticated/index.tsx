@@ -29,7 +29,6 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../..
 import { Button } from "../../ui/button";
 import { Switch } from "../../components/ui/switch";
 import { cn } from "../../utils/cn";
-import { PublishedMagazineSection } from "../../components/PublishedMagazineSection";
 import { getShiftConfig } from "../../lib/roster-utils";
 import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
 import { useUserPermissions } from "../../lib/permissions";
@@ -423,9 +422,6 @@ function Dashboard() {
             </Card>
           </Link>
         </div>
-
-        {/* Latest Published Magazine Issues */}
-        <PublishedMagazineSection variant="dashboard" limit={3} />
       </div>
     );
   }
@@ -709,9 +705,6 @@ function Dashboard() {
           </CardContent>
         </Card>
       )}
-
-      {/* Latest Published Magazine Issues */}
-      <PublishedMagazineSection variant="dashboard" limit={3} />
 
       {/* Primary KPIs Metrics Grid */}
       <div

@@ -21,11 +21,13 @@ import {
   requireAdmin,
   hasCollegeAccess,
   hasHrOrAccountsViewAccess,
+  canManageHospitalStaff,
 } from "./shared.ts";
 import {
   saveProfilePhoto,
   saveSignatureImage,
   saveCardBackgroundTemplate,
+  saveCardQrCodeImage,
   getDocumentStream,
 } from "../utils/upload.ts";
 import { getHospitalSettingsFromDb } from "../services/hospital-settings.ts";
@@ -115,6 +117,10 @@ idCardRoutes.post("/id-cards/templates", requireAdmin, async (c) => {
   const data = await jsonBody(c, createTemplateSchema);
   const session = c.get("session");
 
+  if (data.targetType === "staff" && !(await canManageHospitalStaff(c))) {
+    return c.json({ error: "Access denied: Only HR and Admin can create hospital staff templates." }, 403);
+  }
+
   // If set to default, clear other defaults for the same targetType
   if (data.isDefault) {
     await db
@@ -161,6 +167,10 @@ idCardRoutes.put("/id-cards/templates/:id", requireAdmin, async (c) => {
     .limit(1);
   if (!existing) return c.json({ error: "Template not found" }, 404);
 
+  if (existing.targetType === "staff" && !(await canManageHospitalStaff(c))) {
+    return c.json({ error: "Access denied: Only HR and Admin can modify hospital staff templates." }, 403);
+  }
+
   if (data.isDefault) {
     await db
       .update(idCardTemplates)
@@ -195,6 +205,10 @@ idCardRoutes.post("/id-cards/templates/:id/duplicate", requireAdmin, async (c) =
     .where(eq(idCardTemplates.id, id))
     .limit(1);
   if (!source) return c.json({ error: "Template not found" }, 404);
+
+  if (source.targetType === "staff" && !(await canManageHospitalStaff(c))) {
+    return c.json({ error: "Access denied: Only HR and Admin can duplicate hospital staff templates." }, 403);
+  }
 
   const session = c.get("session");
   const [cloned] = await db
@@ -293,6 +307,10 @@ const issueSingleSchema = z.object({
 idCardRoutes.post("/id-cards/issue-single", requireIdCardAccess, async (c) => {
   const data = await jsonBody(c, issueSingleSchema);
   const session = c.get("session");
+
+  if (data.entityType === "staff" && !(await canManageHospitalStaff(c))) {
+    return c.json({ error: "Access denied: Only HR and Admin can issue ID cards for hospital staff." }, 403);
+  }
 
   // 1. Resolve Template
   let templateId = data.templateId;
@@ -429,6 +447,10 @@ const issueBatchSchema = z.object({
 idCardRoutes.post("/id-cards/issue-batch", requireIdCardAccess, async (c) => {
   const data = await jsonBody(c, issueBatchSchema);
   const session = c.get("session");
+
+  if (data.entityType === "staff" && !(await canManageHospitalStaff(c))) {
+    return c.json({ error: "Access denied: Only HR and Admin can batch issue ID cards for hospital staff." }, 403);
+  }
 
   // 1. Resolve Template
   let templateId = data.templateId;
@@ -578,6 +600,18 @@ idCardRoutes.post("/id-cards/issuances/:id/status", requireIdCardAccess, async (
   const id = parseInt(c.req.param("id"), 10);
   if (isNaN(id)) return c.json({ error: "Invalid issuance ID" }, 400);
 
+  const [existing] = await db
+    .select()
+    .from(idCardIssuances)
+    .where(eq(idCardIssuances.id, id))
+    .limit(1);
+
+  if (!existing) return c.json({ error: "Issuance record not found" }, 404);
+
+  if (existing.entityType === "staff" && !(await canManageHospitalStaff(c))) {
+    return c.json({ error: "Access denied: Only HR and Admin can update hospital staff ID card status." }, 403);
+  }
+
   const { status } = await jsonBody(c, updateStatusSchema);
 
   const [updated] = await db
@@ -586,7 +620,6 @@ idCardRoutes.post("/id-cards/issuances/:id/status", requireIdCardAccess, async (
     .where(eq(idCardIssuances.id, id))
     .returning();
 
-  if (!updated) return c.json({ error: "Issuance record not found" }, 404);
   return c.json(updated);
 });
 
@@ -629,14 +662,27 @@ idCardRoutes.post("/id-cards/upload-photo", requireIdCardAccess, async (c) => {
   const id = parseInt(String(rawId), 10);
   if (isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
 
+  if (entityType === "staff" && !(await canManageHospitalStaff(c))) {
+    return c.json({ error: "Access denied: Only HR and Admin can upload or edit photos for hospital staff." }, 403);
+  }
+
   const objectKey = await saveProfilePhoto(file, entityType, id);
   const photoUrl = `/api/id-cards/media/${objectKey}`;
 
   // Update entity record directly in DB
   if (entityType === "staff") {
     await pool.query(`UPDATE "staff" SET "photo_url" = $1 WHERE "staff_id" = $2`, [photoUrl, id]);
+    try {
+      await pool.query(
+        `UPDATE acon.staff SET "photo_url" = $1 WHERE "id" = $2 OR "hospital_staff_id" = $2`,
+        [photoUrl, id]
+      );
+    } catch {}
   } else {
     await pool.query(`UPDATE "nursing_students" SET "photo_url" = $1 WHERE "id" = $2`, [photoUrl, id]);
+    try {
+      await pool.query(`UPDATE acon.students SET "photo_url" = $1 WHERE "id" = $2`, [photoUrl, id]);
+    } catch {}
   }
 
   return c.json({ photoUrl, objectKey, success: true });
@@ -680,6 +726,10 @@ idCardRoutes.post("/id-cards/templates/:id/upload-background", requireIdCardAcce
     .where(eq(idCardTemplates.id, templateId));
   if (!template) return c.json({ error: "Template not found" }, 404);
 
+  if (template.targetType === "staff" && !(await canManageHospitalStaff(c))) {
+    return c.json({ error: "Access denied: Only HR and Admin can customize hospital staff templates." }, 403);
+  }
+
   try {
     const objectKey = await saveCardBackgroundTemplate(file, templateId, side as "front" | "back");
     const imageUrl = `/api/id-cards/media/${objectKey}`;
@@ -710,6 +760,57 @@ idCardRoutes.post("/id-cards/templates/:id/upload-background", requireIdCardAcce
   }
 });
 
+// Upload custom QR code image for template (e.g. College Location)
+idCardRoutes.post("/id-cards/templates/:id/upload-qr-code", requireIdCardAccess, async (c) => {
+  const templateId = parseInt(c.req.param("id"), 10);
+  if (isNaN(templateId)) return c.json({ error: "Invalid template ID" }, 400);
+
+  const body = await c.req.parseBody();
+  const file = body["file"];
+
+  if (!file || !(file instanceof File)) {
+    return c.json({ error: "No QR code image provided" }, 400);
+  }
+
+  const [template] = await db
+    .select()
+    .from(idCardTemplates)
+    .where(eq(idCardTemplates.id, templateId));
+  if (!template) return c.json({ error: "Template not found" }, 404);
+
+  if (template.targetType === "staff" && !(await canManageHospitalStaff(c))) {
+    return c.json({ error: "Access denied: Only HR and Admin can customize hospital staff templates." }, 403);
+  }
+
+  try {
+    const objectKey = await saveCardQrCodeImage(file, templateId);
+    const imageUrl = `/api/id-cards/media/${objectKey}`;
+
+    const currentConfig = (template.layoutConfig as IdCardLayoutConfig) || {};
+    const updatedConfig: IdCardLayoutConfig = {
+      ...currentConfig,
+      qrCode: {
+        ...currentConfig.qrCode,
+        imageUrl,
+      },
+    };
+
+    const [updated] = await db
+      .update(idCardTemplates)
+      .set({
+        layoutConfig: updatedConfig,
+        updatedAt: new Date(),
+      })
+      .where(eq(idCardTemplates.id, templateId))
+      .returning();
+
+    return c.json({ data: updated, imageUrl, success: true });
+  } catch (err: any) {
+    console.error("Failed to upload QR code image:", err);
+    return c.json({ error: err.message || "Failed to upload QR code" }, 500);
+  }
+});
+
 // Stream media from MinIO
 idCardRoutes.get("/id-cards/media/:key{.+}", async (c) => {
   const key = c.req.param("key");
@@ -732,6 +833,11 @@ idCardRoutes.get("/id-cards/media/:key{.+}", async (c) => {
 
 // List staff with filter for ID Card Generator
 idCardRoutes.get("/id-cards/entities/staff", requireIdCardAccess, async (c) => {
+  const canManageStaff = await canManageHospitalStaff(c);
+  if (!canManageStaff) {
+    return c.json({ error: "Access denied: Only HR and Admin can access the hospital staff directory for ID cards." }, 403);
+  }
+
   const departmentId = c.req.query("departmentId");
   const search = c.req.query("search")?.trim();
 

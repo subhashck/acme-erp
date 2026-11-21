@@ -91,10 +91,11 @@ export async function setupIdCardsDb() {
       { key: "address", label: "Address", showLabel: true, isBold: false, side: "back" },
     ],
     barcode: {
-      enabled: false,
-      type: "code128",
+      enabled: true,
+      type: "qr",
       side: "front",
-      valueField: "code",
+      valueField: "verifyUrl",
+      orientation: "vertical",
     },
     signature: {
       enabled: true,
@@ -105,6 +106,17 @@ export async function setupIdCardsDb() {
       frontImageUrl: "/templates/acon-student-front.jpg",
       backImageUrl: "/templates/acon-student-back.jpg",
       useCustomBackground: true,
+    },
+    positions: {
+      photo: { x: 50, y: 19.5 },
+      name: { x: 50, y: 49.5 },
+      details: { x: 13, y: 63 },
+      barcode: { x: 4.5, y: 72 },
+      signature: { x: 50, y: 86 },
+      backDetails: { x: 6, y: 7.2 },
+      qrCode: { x: 50, y: 31 },
+      socialLinks: { x: 50, y: 53.5 },
+      terms: { x: 50, y: 64.5 },
     },
     termsText:
       "INSTRUCTIONS : 1) This card must be worn to display when in the College premises 2) This card is not transferable 3) In case of loss of identity card the holder of this card must intimate the Registrar's office immediately 4) Any one who finds this card is requested to deposit it with the Registrar's office 5) This card must be returned at the time of collection of result at the end of the academic year.",
@@ -162,9 +174,9 @@ export async function setupIdCardsDb() {
       ],
       barcode: {
         enabled: true,
-        type: "code128",
+        type: "qr",
         side: "front",
-        valueField: "code",
+        valueField: "verifyUrl",
       },
       signature: {
         enabled: true,
@@ -207,9 +219,9 @@ export async function setupIdCardsDb() {
       ],
       barcode: {
         enabled: true,
-        type: "code128",
+        type: "qr",
         side: "front",
-        valueField: "code",
+        valueField: "verifyUrl",
       },
       signature: {
         enabled: true,

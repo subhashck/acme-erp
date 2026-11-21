@@ -1,28 +1,56 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import * as React from "react";
-import { ArrowLeft, Edit2, User, ShieldCheck, AlertTriangle, History, ChevronRight, BriefcaseBusiness, IdCard, UserRound, GraduationCap, Building2, Users, Download } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Edit2, User, ShieldCheck, AlertTriangle, History, ChevronRight, BriefcaseBusiness, IdCard, UserRound, GraduationCap, Building2, Users, Download, Camera, ArrowRightLeft } from "lucide-react";
+import { StaffTransferDialog } from "../../../components/hr/StaffTransferDialog";
 import { useRpcQuery } from "../../../lib/query";
 import { client } from "../../../services/rpc";
 import { Button } from "../../../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../ui/card";
 import { ModuleLayout } from "../../../components/ModuleLayout";
+import { PhotoCaptureDialog } from "../../../components/id-cards/PhotoCaptureDialog";
 import type { StaffRow } from "../../../types";
 import { z } from "zod";
 import { cn } from "../../../lib/utils";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
+import { HrTenantProvider, useHrTenant } from "../../../lib/hr-tenant-context";
+import { CollegeFaculty360Profile } from "../../../components/hr/CollegeFaculty360Profile";
+
 export const Route = createFileRoute("/_authenticated/hr/view-staff")({
   validateSearch: z.object({
     staffId: z.number(),
     /** Optional version number — if omitted, the active version is shown. */
     version: z.number().optional(),
+    institution: z.enum(["hospital", "college"]).optional(),
   }),
-  component: ViewStaff
+  component: ViewStaffRoute,
 });
 
-function ViewStaff() {
-  const { staffId, version } = Route.useSearch();
+function ViewStaffRoute() {
+  const search = Route.useSearch();
+  return (
+    <HrTenantProvider initialTenant={search.institution}>
+      <ViewStaffContent staffId={search.staffId} version={search.version} />
+    </HrTenantProvider>
+  );
+}
+
+function ViewStaffContent({ staffId, version }: { staffId: number; version?: number }) {
+  const { activeTenant, canManageHospitalStaff } = useHrTenant();
+
+  if (activeTenant === "college" || !canManageHospitalStaff) {
+    return <CollegeFaculty360Profile staffId={staffId} />;
+  }
+
+  return <HospitalViewStaff staffId={staffId} version={version} />;
+}
+
+function HospitalViewStaff({ staffId, version }: { staffId: number; version?: number }) {
+  const queryClient = useQueryClient();
+  const [photoModalOpen, setPhotoModalOpen] = React.useState(false);
+  const [transferOpen, setTransferOpen] = React.useState(false);
   const navigate = useNavigate();
 
   const { session } = Route.useRouteContext() as { session?: any };
@@ -322,11 +350,20 @@ function ViewStaff() {
             <Download size={16} className="mr-2" /> Export PDF
           </Button>
           {employee.active && isAdminOrHr && (
-            <Button asChild>
-              <Link to="/hr/add-staff" search={{ staffId: employee.staffId }}>
-                <Edit2 size={16} className="mr-2" /> Edit Details
-              </Link>
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setTransferOpen(true)}
+                className="border-teal-600/30 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40"
+              >
+                <ArrowRightLeft size={16} className="mr-2" /> Transfer to College
+              </Button>
+              <Button asChild>
+                <Link to="/hr/add-staff" search={{ staffId: employee.staffId }}>
+                  <Edit2 size={16} className="mr-2" /> Edit Details
+                </Link>
+              </Button>
+            </>
           )}
         </div>
       }
@@ -357,9 +394,48 @@ function ViewStaff() {
         {/* Profile Summary Header */}
         <div className="bg-card border rounded-xl p-6 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-              <User size={28} />
-            </div>
+            {/* Staff Profile Photo with Camera / Upload Trigger (Only for Admin or HR) */}
+            {isAdminOrHr ? (
+              <button
+                type="button"
+                onClick={() => setPhotoModalOpen(true)}
+                className="relative group w-14 h-16 rounded-xl border-2 border-border overflow-hidden bg-muted shadow-xs shrink-0 cursor-pointer hover:ring-2 hover:ring-primary/50 transition text-left"
+                title="Click to take camera photo or upload profile picture"
+              >
+                {employee.photoUrl ? (
+                  <img
+                    src={employee.photoUrl}
+                    alt={employee.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center text-primary bg-primary/10 text-[8px] font-bold">
+                    <Camera size={18} className="mb-0.5 opacity-80" />
+                    <span>PHOTO</span>
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-primary/80 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white">
+                  <Camera size={18} />
+                </div>
+              </button>
+            ) : (
+              <div
+                className="w-14 h-16 rounded-xl border-2 border-border overflow-hidden bg-muted shadow-xs shrink-0"
+              >
+                {employee.photoUrl ? (
+                  <img
+                    src={employee.photoUrl}
+                    alt={employee.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground bg-muted text-[8px] font-bold">
+                    <User size={18} className="mb-0.5 opacity-60" />
+                    <span>STAFF</span>
+                  </div>
+                )}
+              </div>
+            )}
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-2xl font-bold tracking-tight">{employee.name}</h2>
@@ -380,6 +456,17 @@ function ViewStaff() {
               <p className="text-sm text-muted-foreground mt-0.5">{employee.role} &middot; {employee.departmentName || "No Department assigned"}</p>
               <p className="text-xs font-mono text-muted-foreground mt-1">{employee.employeeCode} &middot; Version {employee.version}</p>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2 self-stretch md:self-auto justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPhotoModalOpen(true)}
+              className="flex items-center gap-1.5 text-xs h-9"
+            >
+              <Camera size={14} className="text-primary" /> Update Photo
+            </Button>
           </div>
         </div>
 
@@ -818,6 +905,35 @@ function ViewStaff() {
           </div>
         </div>
       </div>
+
+      {/* Staff Photo Camera Capture & MinIO Storage Dialog */}
+      {employee && isAdminOrHr && (
+        <PhotoCaptureDialog
+          isOpen={photoModalOpen}
+          onClose={() => setPhotoModalOpen(false)}
+          entityType="staff"
+          entityId={employee.staffId}
+          entityName={employee.name}
+          entityCode={employee.employeeCode}
+          currentPhotoUrl={employee.photoUrl}
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ["staff", staffId] });
+            queryClient.invalidateQueries({ queryKey: ["id-card-entities"] });
+          }}
+        />
+      )}
+
+      <StaffTransferDialog
+        open={transferOpen}
+        onOpenChange={setTransferOpen}
+        initialStaff={{
+          id: employee.staffId,
+          name: employee.name,
+          institution: "hospital",
+          role: employee.role,
+          department: employee.departmentName,
+        }}
+      />
     </ModuleLayout>
   );
 }

@@ -18,6 +18,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Plus,
+  Camera,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/ui/input";
@@ -26,6 +27,7 @@ import { toast } from "sonner";
 import { IdCardPreview } from "../../../components/id-cards/IdCardPreview";
 import { TemplateEditor } from "../../../components/id-cards/TemplateEditor";
 import { BatchPrintDialog } from "../../../components/id-cards/BatchPrintDialog";
+import { PhotoCaptureDialog } from "../../../components/id-cards/PhotoCaptureDialog";
 import type {
   IdCardTemplate,
   IdCardLayoutConfig,
@@ -43,16 +45,33 @@ export const Route = createFileRoute("/_authenticated/id-cards/")({
 function IdCardStudioPage() {
   const queryClient = useQueryClient();
   const permissions = useUserPermissions();
+  const canManageHospitalStaff = permissions.isAdmin || permissions.isHr;
+  const isCollegeStaffOnly = permissions.canViewCollege && !canManageHospitalStaff;
   const [activeTab, setActiveTab] = useState<string>("issuance");
 
   // --- TAB 1: ISSUANCE HUB STATE ---
-  const [entityType, setEntityType] = useState<"staff" | "student">("staff");
+  const [entityType, setEntityType] = useState<"staff" | "student">(
+    isCollegeStaffOnly ? "student" : "staff"
+  );
   const [departmentFilter, setDepartmentFilter] = useState<string>("");
   const [batchFilter, setBatchFilter] = useState<string>("");
   const [search, setSearch] = useState<string>("");
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchPrintOpen, setBatchPrintOpen] = useState(false);
-  const [photoUploadTarget, setPhotoUploadTarget] = useState<{ id: number; name: string } | null>(null);
+  const [photoUploadTarget, setPhotoUploadTarget] = useState<{
+    id: number;
+    name: string;
+    code?: string;
+    photoUrl?: string | null;
+  } | null>(null);
+
+  // Automatically enforce student view if college staff
+  useEffect(() => {
+    if (isCollegeStaffOnly && entityType === "staff") {
+      setEntityType("student");
+      setSelectedIds(new Set());
+    }
+  }, [isCollegeStaffOnly, entityType]);
 
   // --- TAB 2: TEMPLATE DESIGNER STATE ---
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
@@ -88,6 +107,7 @@ function IdCardStudioPage() {
     elementKey: keyof IdCardPositionsConfig,
     pos: IdCardElementPosition
   ) => {
+    if (activeTemplate?.targetType === "staff" && !canManageHospitalStaff) return;
     setDesignerConfig((prev) => {
       const current = prev || activeTemplate?.layoutConfig || ({} as IdCardLayoutConfig);
       return {
@@ -101,6 +121,10 @@ function IdCardStudioPage() {
   };
 
   const handleResetPositions = () => {
+    if (activeTemplate?.targetType === "staff" && !canManageHospitalStaff) {
+      toast.error("Restricted: Hospital Staff ID templates can only be edited by HR and Admin.");
+      return;
+    }
     setDesignerConfig((prev) => {
       if (!prev) return null;
       const updated = { ...prev };
@@ -112,6 +136,10 @@ function IdCardStudioPage() {
 
   const handleDropBackground = async (file: File, side: "front" | "back") => {
     if (!activeTemplate) return;
+    if (activeTemplate.targetType === "staff" && !canManageHospitalStaff) {
+      toast.error("Restricted: Hospital Staff ID templates can only be customized by HR and Admin.");
+      return;
+    }
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -157,7 +185,7 @@ function IdCardStudioPage() {
       if (!res.ok) throw new Error("Failed to load entities");
       return res.json();
     },
-    enabled: activeTab === "issuance",
+    enabled: activeTab === "issuance" && (entityType === "student" || canManageHospitalStaff),
   });
 
   // 3. Fetch Departments / Batches for filter dropdowns
@@ -167,7 +195,7 @@ function IdCardStudioPage() {
       const res = await fetch("/api/departments");
       return res.ok ? res.json() : [];
     },
-    enabled: entityType === "staff",
+    enabled: entityType === "staff" && canManageHospitalStaff,
   });
 
   const { data: nursingBatches = [] } = useQuery<any[]>({
@@ -204,6 +232,9 @@ function IdCardStudioPage() {
   const saveTemplateMutation = useMutation({
     mutationFn: async (updated: Partial<IdCardTemplate>) => {
       if (!activeTemplate) return;
+      if (activeTemplate.targetType === "staff" && !canManageHospitalStaff) {
+        throw new Error("Restricted: Hospital Staff ID templates can only be edited by HR and Admin.");
+      }
       const res = await fetch(`/api/id-cards/templates/${activeTemplate.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -222,6 +253,10 @@ function IdCardStudioPage() {
   // Duplicate template mutation
   const duplicateTemplateMutation = useMutation({
     mutationFn: async (templateId: number) => {
+      const target = templates.find((t) => t.id === templateId);
+      if (target?.targetType === "staff" && !canManageHospitalStaff) {
+        throw new Error("Restricted: Hospital Staff ID templates can only be duplicated by HR and Admin.");
+      }
       const res = await fetch(`/api/id-cards/templates/${templateId}/duplicate`, {
         method: "POST",
       });
@@ -243,7 +278,10 @@ function IdCardStudioPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       });
-      if (!res.ok) throw new Error("Failed to update card status");
+      if (!res.ok) {
+        const body = await res.json();
+        throw new Error(body.error || "Failed to update card status");
+      }
       return res.json();
     },
     onSuccess: () => {
@@ -256,6 +294,11 @@ function IdCardStudioPage() {
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>, entityId: number) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (entityType === "staff" && !canManageHospitalStaff) {
+      toast.error("Restricted: College staff cannot upload photos for hospital staff.");
+      return;
+    }
 
     const formData = new FormData();
     formData.append("file", file);
@@ -456,17 +499,27 @@ function IdCardStudioPage() {
               <div className="inline-flex rounded-lg border border-border p-1 bg-muted/60 text-xs">
                 <button
                   type="button"
+                  disabled={!canManageHospitalStaff}
                   onClick={() => {
+                    if (!canManageHospitalStaff) return;
                     setEntityType("staff");
                     setSelectedIds(new Set());
                   }}
                   className={`px-3 py-1.5 rounded-md font-medium flex items-center gap-1.5 transition ${
-                    entityType === "staff"
+                    !canManageHospitalStaff
+                      ? "opacity-50 cursor-not-allowed text-muted-foreground"
+                      : entityType === "staff"
                       ? "bg-card text-primary font-semibold shadow-xs border border-border/60"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
+                  title={!canManageHospitalStaff ? "Restricted: College staff cannot view or edit Hospital Staff ID cards" : undefined}
                 >
                   <Users className="w-3.5 h-3.5" /> Hospital Staff
+                  {!canManageHospitalStaff && (
+                    <Badge variant="outline" className="text-[9px] px-1 py-0 ml-1 border-muted-foreground/30 text-muted-foreground">
+                      HR Only
+                    </Badge>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -566,8 +619,26 @@ function IdCardStudioPage() {
             </div>
           </div>
 
-          {/* Entity Grid / Table */}
-          {isLoadingEntities ? (
+          {/* Entity Grid / Table or Access Restriction */}
+          {entityType === "staff" && !canManageHospitalStaff ? (
+            <div className="p-8 text-center text-xs text-muted-foreground bg-card rounded-xl border border-border flex flex-col items-center justify-center gap-3">
+              <ShieldAlert className="w-8 h-8 text-amber-500 opacity-80" />
+              <div>
+                <p className="font-semibold text-foreground text-sm">Access Restricted to HR & Admin</p>
+                <p className="max-w-md mt-1">
+                  College staff are authorized to manage and issue ID cards for ACON Nursing Students only. Hospital staff identity records and cards are managed by the Hospital HR department.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setEntityType("student")}
+                className="mt-1 text-xs"
+              >
+                <GraduationCap className="w-3.5 h-3.5 mr-1 text-emerald-600 dark:text-emerald-400" /> Switch to ACON Nursing Students
+              </Button>
+            </div>
+          ) : isLoadingEntities ? (
             <div className="p-8 text-center text-xs text-muted-foreground">Loading directory...</div>
           ) : entities.length === 0 ? (
             <div className="p-8 text-center text-xs text-muted-foreground bg-card rounded-xl border border-border">
@@ -622,9 +693,21 @@ function IdCardStudioPage() {
                             </button>
                           </td>
 
-                          {/* Avatar Thumbnail & Upload */}
+                          {/* Avatar Thumbnail & Quick Photo Capture / Upload */}
                           <td className="p-3">
-                            <label className="relative group cursor-pointer block w-9 h-11 rounded border border-border overflow-hidden bg-muted shadow-xs shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPhotoUploadTarget({
+                                  id,
+                                  name: item.name,
+                                  code,
+                                  photoUrl: item.photo_url,
+                                })
+                              }
+                              className="relative group cursor-pointer block w-9 h-11 rounded border border-border overflow-hidden bg-muted shadow-xs shrink-0 text-left transition hover:ring-2 hover:ring-primary/50"
+                              title="Click to take camera photo or upload from MinIO"
+                            >
                               {item.photo_url ? (
                                 <img
                                   src={item.photo_url}
@@ -632,20 +715,15 @@ function IdCardStudioPage() {
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
-                                <div className="w-full h-full flex items-center justify-center text-muted-foreground text-[9px] font-bold">
-                                  N/A
+                                <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground text-[8px] font-bold bg-muted/60">
+                                  <Camera className="w-3.5 h-3.5 opacity-60 mb-0.5" />
+                                  ADD
                                 </div>
                               )}
-                              <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
-                                <Upload className="w-3.5 h-3.5 text-white" />
+                              <div className="absolute inset-0 bg-primary/75 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+                                <Camera className="w-4 h-4 text-white" />
                               </div>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) => handlePhotoUpload(e, id)}
-                              />
-                            </label>
+                            </button>
                           </td>
 
                           <td className="p-3 font-semibold text-foreground">
@@ -671,17 +749,36 @@ function IdCardStudioPage() {
                           </td>
 
                           <td className="p-3 text-right">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 text-xs text-foreground hover:text-primary"
-                              onClick={() => {
-                                setSelectedIds(new Set([id]));
-                                setBatchPrintOpen(true);
-                              }}
-                            >
-                              <Printer className="w-3 h-3 mr-1" /> Print Card
-                            </Button>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-xs text-foreground hover:text-primary px-2"
+                                title="Take Mobile Camera Photo or Upload"
+                                onClick={() =>
+                                  setPhotoUploadTarget({
+                                    id,
+                                    name: item.name,
+                                    code,
+                                    photoUrl: item.photo_url,
+                                  })
+                                }
+                              >
+                                <Camera className="w-3.5 h-3.5 sm:mr-1 text-primary" />
+                                <span className="hidden sm:inline">Photo</span>
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 text-xs text-foreground hover:text-primary"
+                                onClick={() => {
+                                  setSelectedIds(new Set([id]));
+                                  setBatchPrintOpen(true);
+                                }}
+                              >
+                                <Printer className="w-3 h-3 mr-1" /> Print Card
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -730,6 +827,11 @@ function IdCardStudioPage() {
                       <span className="capitalize">{t.targetType}</span>
                       <span>·</span>
                       <span className="capitalize">{t.orientation}</span>
+                      {t.targetType === "staff" && !canManageHospitalStaff && (
+                        <Badge variant="outline" className="text-[9px] px-1 py-0 ml-auto border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10">
+                          HR Only
+                        </Badge>
+                      )}
                       {t.isDefault && (
                         <Badge variant="secondary" className="text-[9px] px-1 py-0 ml-auto">
                           Default
@@ -747,6 +849,7 @@ function IdCardStudioPage() {
                 <TemplateEditor
                   template={activeTemplate}
                   config={designerConfig || activeTemplate.layoutConfig}
+                  readOnly={!canManageHospitalStaff && activeTemplate.targetType === "staff"}
                   onConfigChange={(newCfg) => setDesignerConfig(newCfg)}
                   onResetPositions={handleResetPositions}
                   onSave={async (updated) => {
@@ -775,7 +878,7 @@ function IdCardStudioPage() {
                     card={sampleCard}
                     config={designerConfig || activeTemplate.layoutConfig}
                     orientation={activeTemplate.orientation as "portrait" | "landscape"}
-                    isDesignerMode={true}
+                    isDesignerMode={canManageHospitalStaff || activeTemplate.targetType !== "staff"}
                     onPositionChange={handlePositionChange}
                     onDropBackground={handleDropBackground}
                     onResetPositions={handleResetPositions}
@@ -890,28 +993,32 @@ function IdCardStudioPage() {
                             <ExternalLink className="w-3 h-3 mr-1" /> Verify
                           </a>
 
-                          {row.status === "active" ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 text-[10.5px] text-destructive hover:bg-destructive/10"
-                              onClick={() =>
-                                updateStatusMutation.mutate({ id: row.id, status: "lost" })
-                              }
-                            >
-                              Mark Lost
-                            </Button>
+                          {canManageHospitalStaff || row.entityType !== "staff" ? (
+                            row.status === "active" ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 text-[10.5px] text-destructive hover:bg-destructive/10"
+                                onClick={() =>
+                                  updateStatusMutation.mutate({ id: row.id, status: "lost" })
+                                }
+                              >
+                                Mark Lost
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 text-[10.5px] text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
+                                onClick={() =>
+                                  updateStatusMutation.mutate({ id: row.id, status: "active" })
+                                }
+                              >
+                                Re-activate
+                              </Button>
+                            )
                           ) : (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 text-[10.5px] text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
-                              onClick={() =>
-                                updateStatusMutation.mutate({ id: row.id, status: "active" })
-                              }
-                            >
-                              Re-activate
-                            </Button>
+                            <span className="text-[10px] text-muted-foreground italic px-2">HR Only</span>
                           )}
                         </td>
                       </tr>
@@ -965,6 +1072,23 @@ function IdCardStudioPage() {
           refetchEntities();
         }}
       />
+
+      {/* Profile Photo Camera Capture & MinIO Upload Dialog */}
+      {photoUploadTarget && (
+        <PhotoCaptureDialog
+          isOpen={Boolean(photoUploadTarget)}
+          onClose={() => setPhotoUploadTarget(null)}
+          entityType={entityType}
+          entityId={photoUploadTarget.id}
+          entityName={photoUploadTarget.name}
+          entityCode={photoUploadTarget.code}
+          currentPhotoUrl={photoUploadTarget.photoUrl}
+          onSuccess={() => {
+            refetchEntities();
+            queryClient.invalidateQueries({ queryKey: ["id-card-entities"] });
+          }}
+        />
+      )}
     </div>
   );
 }

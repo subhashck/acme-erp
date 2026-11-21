@@ -1,5 +1,6 @@
 import * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 import { CalendarRange, ClipboardCheck, Clock, UserCheck, UserMinus, UserX, RefreshCw, Sparkles, Fingerprint, Upload, Link, Plus, Trash2, Edit } from "lucide-react";
 import { ModuleLayout } from "../../../components/ModuleLayout";
 import { DataTable } from "../../../components/DataTable";
@@ -13,10 +14,33 @@ import { Field } from "../../../components/Field";
 import { cn } from "../../../utils/cn";
 import XLSX from "xlsx-js-style";
 import type { StaffRow } from "../../../types";
+import { HrTenantProvider, useHrTenant } from "../../../lib/hr-tenant-context";
+import { HrTenantToggle } from "../../../components/hr/HrTenantToggle";
+import { CollegeAttendanceMuster } from "../../../components/hr/CollegeAttendanceMuster";
 
 export const Route = createFileRoute("/_authenticated/hr/attendance")({
-  component: AttendancePage,
+  validateSearch: z.object({
+    institution: z.enum(["hospital", "college"]).optional(),
+  }).optional(),
+  component: AttendanceRoute,
 });
+
+function AttendanceRoute() {
+  const search = Route.useSearch() as { institution?: "hospital" | "college" } | undefined;
+  return (
+    <HrTenantProvider initialTenant={search?.institution}>
+      <AttendancePageWrapper />
+    </HrTenantProvider>
+  );
+}
+
+function AttendancePageWrapper() {
+  const { activeTenant } = useHrTenant();
+  if (activeTenant === "college") {
+    return <CollegeAttendanceMuster />;
+  }
+  return <AttendancePage />;
+}
 
 type AttendanceLog = {
   staffId: number;
@@ -539,6 +563,7 @@ function AttendancePage() {
     <ModuleLayout
       title="Attendance Management"
       description="Manage daily check-ins, record manual attendance logs, and track staff roster compliance."
+      action={<HrTenantToggle />}
     >
       {/* Tab Navigation */}
       <div className="flex gap-2 border-b border-border pb-3 mb-6 flex-wrap">

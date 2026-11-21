@@ -41,11 +41,34 @@ import {
   DayColumn,
   MonthlyTableView
 } from "../../../components/RosterComponents";
+import { HrTenantProvider, useHrTenant } from "../../../lib/hr-tenant-context";
+import { HrTenantToggle } from "../../../components/hr/HrTenantToggle";
+import { CollegeAcademicRoster } from "../../../components/hr/CollegeAcademicRoster";
 
 export const Route = createFileRoute("/_authenticated/hr/roster")({
-  validateSearch: z.object({ departmentId: z.number().optional() }),
-  component: Roster
+  validateSearch: z.object({
+    departmentId: z.number().optional(),
+    institution: z.enum(["hospital", "college"]).optional(),
+  }),
+  component: RosterRoute,
 });
+
+function RosterRoute() {
+  const search = Route.useSearch();
+  return (
+    <HrTenantProvider initialTenant={search.institution}>
+      <RosterPage departmentId={search.departmentId} />
+    </HrTenantProvider>
+  );
+}
+
+function RosterPage({ departmentId }: { departmentId?: number }) {
+  const { activeTenant } = useHrTenant();
+  if (activeTenant === "college") {
+    return <CollegeAcademicRoster />;
+  }
+  return <HospitalRoster departmentId={departmentId} />;
+}
 
 // ── Zod schema ───────────────────────────────────────────────────────────────
 
@@ -132,9 +155,8 @@ function DatePickerField({
 
 // ── Main component ───────────────────────────────────────────────────────────
 
-function Roster() {
+function HospitalRoster({ departmentId }: { departmentId?: number }) {
   const navigate = useNavigate();
-  const { departmentId } = Route.useSearch();
   const { session } = Route.useRouteContext() as { session?: any };
 
   const [showForm, setShowForm] = React.useState(false);
@@ -500,36 +522,39 @@ function Roster() {
       title="Roster"
       description="Who's on duty today, what's coming up this week, and shift assignments at a glance."
       action={
-        departmentId ? (
-          <div className="flex gap-2 items-center flex-wrap sm:flex-nowrap w-full sm:w-auto">
-            {canAssign && (
-              <Button
-                className="w-full sm:w-auto"
-                onClick={() => {
-                  if (showForm) {
-                    setEditingId(null);
-                    form.reset({ departmentId: departmentId || 0, shiftId: 0, startDate: todayStr, endDate: isoDate(7), notes: "" });
-                  }
-                  setShowForm((v) => !v);
-                }}
-              >
-                {showForm ? <><span className="text-lg leading-none">×</span> Cancel</> : <><Plus size={16} /> Add Assignment</>}
-              </Button>
-            )}
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <HrTenantToggle />
+          {departmentId ? (
+            <div className="flex gap-2 items-center flex-wrap sm:flex-nowrap w-full sm:w-auto">
+              {canAssign && (
+                <Button
+                  className="w-full sm:w-auto"
+                  onClick={() => {
+                    if (showForm) {
+                      setEditingId(null);
+                      form.reset({ departmentId: departmentId || 0, shiftId: 0, startDate: todayStr, endDate: isoDate(7), notes: "" });
+                    }
+                    setShowForm((v) => !v);
+                  }}
+                >
+                  {showForm ? <><span className="text-lg leading-none">×</span> Cancel</> : <><Plus size={16} /> Add Assignment</>}
+                </Button>
+              )}
 
-            <div className="flex gap-1.5 items-center w-full sm:w-auto sm:ml-2">
-              <MonthPicker
-                value={exportMonth}
-                onChange={setExportMonth}
-                className="flex-1 sm:w-[180px] h-10"
-                placeholder="Export Month"
-              />
-              <Button variant="outline" className="shrink-0" onClick={handleExport}>
-                <Download size={16} /> <span className="hidden sm:inline">Export Excel</span><span className="sm:hidden">Excel</span>
-              </Button>
+              <div className="flex gap-1.5 items-center w-full sm:w-auto sm:ml-2">
+                <MonthPicker
+                  value={exportMonth}
+                  onChange={setExportMonth}
+                  className="flex-1 sm:w-[180px] h-10"
+                  placeholder="Export Month"
+                />
+                <Button variant="outline" className="shrink-0" onClick={handleExport}>
+                  <Download size={16} /> <span className="hidden sm:inline">Export Excel</span><span className="sm:hidden">Excel</span>
+                </Button>
+              </div>
             </div>
-          </div>
-        ) : undefined
+          ) : null}
+        </div>
       }
     >
       {/* ── Department Pills ── */}

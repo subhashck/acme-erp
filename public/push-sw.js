@@ -6,7 +6,7 @@ self.addEventListener('push', event => {
     let url = '/';
     try {
       const target = new URL(payload.url || '/', self.location.origin);
-      if (target.origin === self.location.origin && !/^\/(api|login|magazine)(\/|$)/.test(target.pathname)) {
+      if (target.origin === self.location.origin && !/^\/(api|login)(\/|$)/.test(target.pathname)) {
         url = target.pathname + target.search + target.hash;
       }
     } catch { /* Use the dashboard. */ }
