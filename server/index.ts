@@ -61,8 +61,8 @@ app.use("/api/*", async (c, next) => {
     }
     return auth.handler(req);
   }
-  // Public API routes: skip session check
-  if (c.req.path.startsWith("/api/public/")) {
+  // Public API routes & media assets: skip session check
+  if (c.req.path.startsWith("/api/public/") || c.req.path.startsWith("/api/id-cards/media/")) {
     return next();
   }
   // Machine-to-machine push integration: skip session cookie check (route validates Bearer API key)

@@ -663,6 +663,11 @@ function HospitalViewStaff({ staffId, version }: { staffId: number; version?: nu
                     {profile?.dateOfBirth ? new Date(profile.dateOfBirth).toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" }) : "N/A"}
                   </span>
 
+                  <span className="text-muted-foreground font-medium">Blood Group</span>
+                  <span className="font-semibold text-red-600 dark:text-red-400 font-mono">
+                    {profile?.bloodGroup || "N/A"}
+                  </span>
+
                   <span className="text-muted-foreground font-medium">Nationality</span>
                   <span className="font-semibold text-foreground">{profile?.nationality || "N/A"}</span>
 

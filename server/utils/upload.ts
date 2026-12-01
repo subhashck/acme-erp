@@ -167,16 +167,25 @@ export async function saveProfilePhoto(
   id: string | number
 ): Promise<string> {
   const rawBuffer = Buffer.from(await file.arrayBuffer());
-  const optimizedBuffer = await sharp(rawBuffer)
-    .rotate()
-    .resize({
+  const meta = await sharp(rawBuffer).metadata();
+  const isSquare = meta.width && meta.height && Math.abs(meta.width - meta.height) <= 30;
+
+  let pipeline = sharp(rawBuffer).rotate();
+  if (isSquare) {
+    pipeline = pipeline.resize({
+      width: 600,
+      height: 600,
+      fit: "cover",
+    });
+  } else {
+    pipeline = pipeline.resize({
       width: 600,
       height: 750,
       fit: "cover",
-      position: "top",
-    })
-    .webp({ quality: 85 })
-    .toBuffer();
+      position: "center",
+    });
+  }
+  const optimizedBuffer = await pipeline.webp({ quality: 88 }).toBuffer();
 
   const objectKey = `id-cards/photos/${entityType}-${id}-${Date.now()}.webp`;
   await uploadToMinio(optimizedBuffer, objectKey, "image/webp");

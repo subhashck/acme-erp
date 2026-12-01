@@ -137,6 +137,7 @@ const staffSchema = z.object({
   gender: z.enum(["Male", "Female", "Others"]).optional(),
   religion: z.string().optional(),
   maritalStatus: z.enum(["Single", "Married", "Divorced", "Widowed"]).optional(),
+  bloodGroup: z.string().optional(),
   currentAddress: z.string().min(1, "Current address is required"),
   permanentAddress: z.string().min(1, "Permanent address is required"),
   nominees: z.array(z.object({
@@ -218,6 +219,7 @@ const defaultValues: Partial<StaffFormInput> = {
   gender: "Male",
   religion: "",
   maritalStatus: "Single",
+  bloodGroup: "",
   nominees: [],
   certifications: [],
   familyMembers: [
@@ -350,6 +352,7 @@ function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
         gender: (profile?.gender as any) ?? "Male",
         religion: profile?.religion ?? "",
         maritalStatus: (profile?.maritalStatus as any) ?? "Single",
+        bloodGroup: profile?.bloodGroup ?? "",
         nominees: Array.isArray(profile?.nominees) ? profile.nominees : [],
         certifications: Array.isArray(profile?.certifications) ? profile.certifications : [],
         familyMembers: Array.isArray(profile?.familyMembers) ? profile.familyMembers : defaultValues.familyMembers,
@@ -409,6 +412,7 @@ function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
           gender: values.gender,
           religion: values.religion,
           maritalStatus: values.maritalStatus,
+          bloodGroup: values.bloodGroup || null,
           nominees: values.nominees,
           certifications: values.certifications,
           familyMembers: values.familyMembers,
@@ -574,6 +578,13 @@ function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
                     <p className="text-xs text-destructive">{form.formState.errors.dateOfBirth.message}</p>
                   )}
                 </div>
+
+                <Select
+                  label="Blood Group"
+                  {...form.register("bloodGroup")}
+                  options={["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]}
+                  error={form.formState.errors.bloodGroup?.message}
+                />
 
                 <div className="md:col-span-2 grid gap-4 md:grid-cols-2 mt-2 bg-slate-50/50 dark:bg-slate-900/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                   <Field label="Current Address" {...form.register("currentAddress")} error={form.formState.errors.currentAddress?.message} />

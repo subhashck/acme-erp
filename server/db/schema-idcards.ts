@@ -37,7 +37,13 @@ export interface IdCardSignatureConfig {
   enabled: boolean;
   label: string;
   signatureImageUrl?: string;
+  imageUrl?: string | null;
   side: "front" | "back";
+  scale?: number; // scale percentage, default 100 (50 to 200)
+  width?: number;
+  height?: number;
+  showLine?: boolean; // whether to display baseline underline (default true)
+  lineWidth?: number;
 }
 
 export interface IdCardBackgroundConfig {
@@ -54,13 +60,32 @@ export interface IdCardElementPosition {
 export interface IdCardPositionsConfig {
   photo?: IdCardElementPosition;
   name?: IdCardElementPosition;
+  role?: IdCardElementPosition;
+  department?: IdCardElementPosition;
+  code?: IdCardElementPosition;
   details?: IdCardElementPosition;
   barcode?: IdCardElementPosition;
   qrCode?: IdCardElementPosition;
   backDetails?: IdCardElementPosition;
   signature?: IdCardElementPosition;
+  hospitalContact?: IdCardElementPosition;
   socialLinks?: IdCardElementPosition;
   terms?: IdCardElementPosition;
+  [key: string]: IdCardElementPosition | undefined;
+}
+
+export interface IdCardHospitalContactConfig {
+  enabled: boolean;
+  label?: string;
+  phone: string;
+  side: "front" | "back";
+}
+
+export interface IdCardValidityConfig {
+  enabled?: boolean;
+  label?: string;
+  validFrom?: string;
+  validUntil?: string;
 }
 
 export interface IdCardQrCodeConfig {
@@ -78,6 +103,7 @@ export interface IdCardLayoutConfig {
     shape: "rounded" | "rectangle" | "circle";
     borderWidth: number;
     borderColor: string;
+    scale?: number; // percentage size multiplier, default 100 (70 to 150)
   };
   fields: IdCardFieldConfig[];
   barcode: IdCardBarcodeConfig;
@@ -85,9 +111,12 @@ export interface IdCardLayoutConfig {
   background?: IdCardBackgroundConfig;
   positions?: IdCardPositionsConfig;
   qrCode?: IdCardQrCodeConfig;
+  termsEnabled?: boolean;
   termsText?: string;
   returnAddress?: string;
   emergencyPhone?: string;
+  hospitalContact?: IdCardHospitalContactConfig;
+  validity?: IdCardValidityConfig;
   socialLinks?: {
     facebook?: string;
     instagram?: string;

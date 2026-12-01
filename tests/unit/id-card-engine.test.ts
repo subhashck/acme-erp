@@ -3,8 +3,10 @@ import {
   CR80_WIDTH,
   CR80_HEIGHT,
   generateSingleCardPdf,
+  generateBatchCr80Pdf,
   generateBatchImpositionPdf,
   formatDateDdMonYyyy,
+  formatValidityRange,
   type CardRenderData,
 } from "../../src/lib/id-card-pdf";
 import type { IdCardTemplate } from "../../server/db/schema-idcards";
@@ -90,6 +92,17 @@ describe("ID Card PDF & Print Engine", () => {
     const pdfBlob = await generateSingleCardPdf(sampleStaffCard, sampleTemplate);
     expect(pdfBlob).toBeInstanceOf(Blob);
     expect(pdfBlob.size).toBeGreaterThan(1000); // Standard vector PDF size
+    expect(pdfBlob.type).toBe("application/pdf");
+  });
+
+  it("generates a multi-page CR80 PDF for batch card printing (2 pages per card)", async () => {
+    const cards: CardRenderData[] = [
+      sampleStaffCard,
+      { ...sampleStaffCard, cardSerialNo: "IDC-2026-00002", code: "EMP-00102", name: "Dr. Arun Kumar" },
+    ];
+    const pdfBlob = await generateBatchCr80Pdf(cards, sampleTemplate);
+    expect(pdfBlob).toBeInstanceOf(Blob);
+    expect(pdfBlob.size).toBeGreaterThan(1500);
     expect(pdfBlob.type).toBe("application/pdf");
   });
 
@@ -249,6 +262,172 @@ describe("ID Card PDF & Print Engine", () => {
     expect(pdfBlob.size).toBeGreaterThan(1500);
   });
 
+  it("renders official ACME staff template with front and back sides matching official staff layout", async () => {
+    const acmeStaffTemplate: IdCardTemplate = {
+      id: 1,
+      name: "ACME Staff ID (Official)",
+      targetType: "staff",
+      orientation: "portrait",
+      isDefault: true,
+      active: true,
+      createdById: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      layoutConfig: {
+        theme: {
+          primaryColor: "#008751",
+          secondaryColor: "#f39200",
+          cardVariant: "acme-official-staff",
+        },
+        header: {
+          showLogo: true,
+          institutionTitle: "ACME",
+        },
+        photo: { shape: "rounded" },
+        fields: [],
+        positions: {
+          photo: { x: 50, y: 33.75 },
+          name: { x: 50, y: 52 },
+          role: { x: 50, y: 57.5 },
+          department: { x: 50, y: 62 },
+          code: { x: 50, y: 67.5 },
+          backDetails: { x: 6, y: 13.5 },
+          terms: { x: 50, y: 34 },
+        },
+        background: {
+          frontImageUrl: "/templates/acme-staff-front.jpg",
+          backImageUrl: "/templates/acme-staff-back.jpg",
+          useCustomBackground: true,
+        },
+      },
+    };
+
+    const staffCard: CardRenderData = {
+      cardSerialNo: "IDC-2026-00042",
+      name: "Dr. Rajesh Kumar",
+      code: "EMP-00142",
+      department: "Cardiology",
+      role: "Senior Consultant",
+      dob: "15-AUG-1988",
+      address: "Palace Compound, Imphal East",
+      contactNo: "+91 98765 43210",
+      bloodGroup: "O+",
+      emergencyContact: "+91 98765 43210",
+      maritalStatus: "Married",
+      isMarried: true,
+      spouseName: "Dr. Ananya Sharma",
+      issueDate: "2026-01-01",
+      validUntil: "2030-08-31",
+      qrVerifyToken: "token-sample-staff-verify",
+      entityType: "staff",
+    };
+
+    const pdfBlob = await generateSingleCardPdf(staffCard, acmeStaffTemplate);
+    expect(pdfBlob).toBeInstanceOf(Blob);
+    expect(pdfBlob.size).toBeGreaterThan(1000);
+
+    // Verify enlarged scaled photo with top-based Y coordinate and black Verification QR
+    const scaledStaffTemplate: IdCardTemplate = {
+      ...acmeStaffTemplate,
+      layoutConfig: {
+        ...acmeStaffTemplate.layoutConfig,
+        photo: { shape: "rounded", scale: 120 },
+        barcode: { enabled: true, type: "qr", side: "front", valueField: "verifyUrl" },
+        positions: {
+          ...acmeStaffTemplate.layoutConfig.positions,
+          photo: { x: 50, y: 19 },
+          barcode: { x: 50, y: 92 },
+        },
+      },
+    };
+    const scaledPdfBlob = await generateSingleCardPdf(staffCard, scaledStaffTemplate);
+    expect(scaledPdfBlob).toBeInstanceOf(Blob);
+    expect(scaledPdfBlob.size).toBeGreaterThan(1000);
+
+    // Verify Authorized Signature placed on Back of ACME Staff ID Card
+    const backSigStaffTemplate: IdCardTemplate = {
+      ...acmeStaffTemplate,
+      layoutConfig: {
+        ...acmeStaffTemplate.layoutConfig,
+        signature: {
+          enabled: true,
+          label: "Medical Director",
+          side: "back",
+          scale: 110,
+          showLine: true,
+        },
+        positions: {
+          ...acmeStaffTemplate.layoutConfig.positions,
+          signature: { x: 50, y: 84 },
+        },
+      },
+    };
+    const backSigPdfBlob = await generateSingleCardPdf(staffCard, backSigStaffTemplate);
+    expect(backSigPdfBlob).toBeInstanceOf(Blob);
+    expect(backSigPdfBlob.size).toBeGreaterThan(1000);
+
+    // Verify Hospital Contact No. on Front and Back
+    const frontContactTemplate: IdCardTemplate = {
+      ...acmeStaffTemplate,
+      layoutConfig: {
+        ...acmeStaffTemplate.layoutConfig,
+        hospitalContact: {
+          enabled: true,
+          label: "Hospital Contact",
+          phone: "0385-3500803",
+          side: "front",
+        },
+        positions: {
+          ...acmeStaffTemplate.layoutConfig.positions,
+          hospitalContact: { x: 50, y: 83 },
+        },
+      },
+    };
+    const frontContactPdf = await generateSingleCardPdf(staffCard, frontContactTemplate);
+    expect(frontContactPdf).toBeInstanceOf(Blob);
+    expect(frontContactPdf.size).toBeGreaterThan(1000);
+
+    const backContactTemplate: IdCardTemplate = {
+      ...frontContactTemplate,
+      layoutConfig: {
+        ...frontContactTemplate.layoutConfig,
+        hospitalContact: {
+          enabled: true,
+          label: "Helpline",
+          phone: "+91 98765 43210",
+          side: "back",
+        },
+        positions: {
+          ...frontContactTemplate.layoutConfig.positions,
+          hospitalContact: { x: 50, y: 91 },
+        },
+      },
+    };
+    const backContactPdf = await generateSingleCardPdf(staffCard, backContactTemplate);
+    expect(backContactPdf).toBeInstanceOf(Blob);
+    expect(backContactPdf.size).toBeGreaterThan(1000);
+
+    // Verify formatted backside validity range
+    expect(formatValidityRange(staffCard, acmeStaffTemplate.layoutConfig)).toBe(
+      "01-JAN-2026 to 31-AUG-2030"
+    );
+    expect(
+      formatValidityRange(
+        { issueDate: null, validUntil: null },
+        {
+          ...acmeStaffTemplate.layoutConfig,
+          validity: { enabled: true, validFrom: "2026-12", validUntil: "2029-12" },
+        }
+      )
+    ).toBe("DEC-2026 to DEC-2029");
+    expect(
+      formatValidityRange(staffCard, {
+        ...acmeStaffTemplate.layoutConfig,
+        validity: { enabled: false },
+      })
+    ).toBe("");
+  });
+
   it("renders Authorized Signatory Designation on student and staff cards", async () => {
     const templateWithCustomSignatory: IdCardTemplate = {
       id: 4,
@@ -335,7 +514,7 @@ describe("ID Card PDF & Print Engine", () => {
   });
 
   it("formats sanitized PNG filenames for ID card exports", async () => {
-    const { formatCardPngFilename } = await import("../../src/lib/id-card-png");
+    const { formatCardPngFilename, sanitizeCardholderName, createCardZipPackage } = await import("../../src/lib/id-card-png");
 
     const card: CardRenderData = {
       cardSerialNo: "IDC-2024-00101",
@@ -346,6 +525,24 @@ describe("ID Card PDF & Print Engine", () => {
     expect(formatCardPngFilename(card, "front")).toBe("Laikhuram_Laxmi_Devi_2024-01-01_front.png");
     expect(formatCardPngFilename(card, "back")).toBe("Laikhuram_Laxmi_Devi_2024-01-01_back.png");
     expect(formatCardPngFilename(card, "composite")).toBe("Laikhuram_Laxmi_Devi_2024-01-01_composite.png");
+
+    // Test cardholder name sanitization for ZIP files
+    expect(sanitizeCardholderName("Rojeeta Bista")).toBe("Rojeeta_Bista");
+    expect(sanitizeCardholderName("Dr. John M. Doe, Jr.")).toBe("Dr_John_M_Doe_Jr");
+    expect(sanitizeCardholderName("  Special / Characters #123  ")).toBe("Special_Characters_123");
+
+    // Test creating a ZIP archive with front and back PNG blobs
+    const fakeFrontBlob = new Blob(["fake-front-png"], { type: "image/png" });
+    const fakeBackBlob = new Blob(["fake-back-png"], { type: "image/png" });
+
+    const zipBlob = await createCardZipPackage([
+      { filename: "Rojeeta_Bista_Front.png", blob: fakeFrontBlob },
+      { filename: "Rojeeta_Bista_Back.png", blob: fakeBackBlob },
+    ]);
+
+    expect(zipBlob).toBeDefined();
+    expect(zipBlob.size).toBeGreaterThan(0);
+    expect(zipBlob.type).toBe("application/zip");
   });
 
   it("renders college location QR code and custom social media handles on card back", async () => {

@@ -24,6 +24,24 @@ import {
   isManagementApprover,
   requireCollegeAccess,
 } from "./shared.ts";
+import { createAconSchemaAndTables } from "../db/setup-acon-db.ts";
+
+let aconTablesInitialized = false;
+let aconInitPromise: Promise<void> | null = null;
+export async function ensureAconTablesExist() {
+  if (aconTablesInitialized) return;
+  if (!aconInitPromise) {
+    aconInitPromise = createAconSchemaAndTables()
+      .then(() => {
+        aconTablesInitialized = true;
+      })
+      .catch((err) => {
+        aconInitPromise = null;
+        console.error("Failed to initialize ACON tables:", err);
+      });
+  }
+  await aconInitPromise;
+}
 
 // ---------------------------------------------------------------------------
 // Helpers & Permissions
@@ -77,6 +95,10 @@ export async function isAconPayrollAuthority(c: any): Promise<boolean> {
 }
 
 export const collegeHrRoutes = new Hono<AuthEnv>()
+  .use("/college/hr/*", async (c, next) => {
+    await ensureAconTablesExist();
+    return next();
+  })
   .use("/college/hr/*", requireCollegeAccess)
 
   // =========================================================================

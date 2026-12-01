@@ -3,6 +3,7 @@
  * Generates ultra-crisp (300+ DPI equivalent) PNGs for CR80 PVC Cards
  */
 import { toast } from "sonner";
+import JSZip from "jszip";
 import type { CardRenderData } from "./id-card-pdf";
 
 export interface PngCaptureResult {
@@ -88,6 +89,36 @@ export function downloadPngBlob(blob: Blob, filename: string): void {
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export const downloadZipBlob = downloadPngBlob;
+
+/**
+ * Format clean sanitized base name for staff/student
+ */
+export function sanitizeCardholderName(name: string): string {
+  return (name || "ID_Card")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+/**
+ * Create a ZIP package of ID card image files using JSZip
+ */
+export async function createCardZipPackage(
+  files: { filename: string; blob: Blob }[]
+): Promise<Blob> {
+  const zip = new JSZip();
+  for (const file of files) {
+    zip.file(file.filename, file.blob);
+  }
+  return zip.generateAsync({
+    type: "blob",
+    compression: "DEFLATE",
+    compressionOptions: { level: 6 },
+  });
 }
 
 /**

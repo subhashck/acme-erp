@@ -45,6 +45,7 @@ import {
   FileQuestion,
   MonitorSmartphone,
   Stethoscope,
+  BookOpen,
 } from "lucide-react";
 import { DesktopPinDialog } from "./DesktopPinDialog";
 import { authClient } from "../services/auth";
@@ -76,6 +77,14 @@ const getBreadcrumbs = (pathname: string) => {
 
   if (pathname === "/hr" || pathname === "/hr/") {
     items.push({ label: "Employee Details", to: "/hr/staff-list" });
+    return items;
+  }
+
+  if (pathname === "/sops" || pathname.startsWith("/sops/")) {
+    items.push({ label: "SOP's & Policies", to: "/sops" });
+    if (pathname.startsWith("/sops/") && pathname !== "/sops") {
+      items.push({ label: "SOP Document", to: pathname });
+    }
     return items;
   }
 
@@ -441,6 +450,8 @@ function ShellContent({ session }: { session: any }) {
     canViewPurchases,
     canViewDashboard,
     canViewRosterAndLeaves,
+    canViewSops,
+    canManageSops,
   } = useUserPermissions();
   const displayName = currentStaff?.name || session?.user?.name || session?.data?.user?.name;
 
@@ -596,7 +607,8 @@ function ShellContent({ session }: { session: any }) {
                   activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground" }}
                 >
                   <Home size={18} />
-                  {canViewDashboard ? "Dashboard" : "Home"}
+                  {/* {canViewDashboard ? "Dashboard" : "Home"} */}
+                  Home
                 </Link>
               )}
 
@@ -898,6 +910,17 @@ function ShellContent({ session }: { session: any }) {
                   </>}
                 </div>}
               </div>}
+
+              {canViewSops && (
+                <Link
+                  to="/sops"
+                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground cursor-pointer"
+                  activeProps={{ className: "bg-muted text-primary font-semibold" }}
+                >
+                  <BookOpen size={18} />
+                  <span>SOP's & Policies</span>
+                </Link>
+              )}
 
               {/* Collapsible HR group */}
               {!isExternalDoctor && (canViewHr || canViewCollege || canViewRosterAndLeaves) && (
@@ -1651,6 +1674,13 @@ function ShellContent({ session }: { session: any }) {
                 activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground" }}
                 title="Doctor CBT"
               ><Stethoscope size={20} /></Link>}
+
+              {canViewSops && <Link
+                to="/sops"
+                className="flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground" }}
+                title="SOP's & Policies"
+              ><BookOpen size={20} /></Link>}
 
               {!isExternalDoctor && (
                 <Link

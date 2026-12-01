@@ -15,20 +15,49 @@ export interface CardRenderData {
   bloodGroup?: string | null;
   emergencyContact?: string | null;
   secondaryContact?: string | null;
+  contactNo?: string | null;
+  phone?: string | null;
   photoUrl?: string | null;
+  photoZoom?: number;
+  photoPosition?: { x: number; y: number };
   issueDate?: string | null;
   validUntil?: string | null;
   qrVerifyToken?: string | null;
   entityType?: "staff" | "student";
-  // Student template specific fields
+  // Personal & Family Details
+  dob?: string | null;
+  dateOfBirth?: string | null;
+  address?: string | null;
+  maritalStatus?: string | null;
+  isMarried?: boolean | null;
+  spouseName?: string | null;
   fatherName?: string | null;
   fatherDeceased?: boolean | null;
   motherName?: string | null;
-  dob?: string | null;
-  address?: string | null;
+  parentDetails?: string | null;
+  emergencyContactName?: string | null;
   academicYear?: string | null;
   frontPngData?: string | null;
   backPngData?: string | null;
+}
+
+/**
+ * Format a validity date range string (e.g. "01-DEC-2026 to 31-AUG-2030")
+ */
+export function formatValidityRange(
+  card: Pick<CardRenderData, "issueDate" | "validUntil">,
+  config: IdCardLayoutConfig
+): string {
+  if (config.validity?.enabled === false) return "";
+  const fromRaw = (card.issueDate || config.validity?.validFrom || "").trim();
+  const toRaw = (card.validUntil || config.validity?.validUntil || "").trim();
+  const fromFormatted = fromRaw ? (formatDateDdMonYyyy(fromRaw) || fromRaw) : "";
+  const toFormatted = toRaw ? (formatDateDdMonYyyy(toRaw) || toRaw) : "";
+
+  if (fromFormatted && toFormatted) return `${fromFormatted} to ${toFormatted}`;
+  if (toFormatted) return `Upto ${toFormatted}`;
+  if (fromFormatted) return `From ${fromFormatted}`;
+  return "";
 }
 
 // CR80 Standard dimensions in millimeters
@@ -188,6 +217,467 @@ async function loadImageDataUrl(url: string): Promise<string | null> {
 }
 
 /**
+ * Shared helper for drawing a positioned & scalable Authorized Signature block on a card
+ */
+async function drawPositionedSignature(
+  doc: jsPDF,
+  config: IdCardLayoutConfig,
+  originX: number,
+  originY: number,
+  w: number,
+  h: number,
+  opts: {
+    defaultYRatio: number;
+    imgW: number;
+    imgH: number;
+    imgOffsetY: number;
+    lineW: number;
+    lineOffsetY: number;
+    lineColor: [number, number, number];
+    textColor: [number, number, number];
+    baseFontSize: number;
+    maxFontSize: number;
+    defaultLabel: string;
+  }
+) {
+  const scale = (config.signature?.scale ?? 100) / 100;
+  const centerX = originX + w / 2;
+  const sigCenterX = config.positions?.signature?.x != null
+    ? originX + (config.positions.signature.x / 100) * w
+    : centerX;
+  const sigCenterY = config.positions?.signature?.y != null
+    ? originY + (config.positions.signature.y / 100) * h
+    : originY + opts.defaultYRatio * h;
+
+  const imgW = opts.imgW * scale;
+  const imgH = opts.imgH * scale;
+  const lineW = opts.lineW * scale;
+
+  const sigImgUrl = config.signature?.imageUrl || config.signature?.signatureImageUrl;
+  if (sigImgUrl) {
+    const sigData = await loadImageDataUrl(sigImgUrl);
+    if (sigData) {
+      try {
+        doc.addImage(sigData, "PNG", sigCenterX - imgW / 2, sigCenterY - imgH + opts.imgOffsetY, imgW, imgH);
+      } catch {
+        try {
+          doc.addImage(sigData, "JPEG", sigCenterX - imgW / 2, sigCenterY - imgH + opts.imgOffsetY, imgW, imgH);
+        } catch {}
+      }
+    }
+  }
+
+  if (config.signature?.showLine !== false) {
+    doc.setDrawColor(...opts.lineColor);
+    doc.setLineWidth(0.35);
+    doc.line(sigCenterX - lineW / 2, sigCenterY + opts.lineOffsetY, sigCenterX + lineW / 2, sigCenterY + opts.lineOffsetY);
+  }
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(Math.max(4.5, Math.min(opts.maxFontSize, opts.baseFontSize * scale)));
+  doc.setTextColor(...opts.textColor);
+  doc.text(config.signature?.label || opts.defaultLabel, sigCenterX, sigCenterY + 1.2, { align: "center" });
+}
+
+/**
+ * Shared helper for drawing the Hospital Contact No. pill/text on either front or back side
+ */
+function drawHospitalContactBlock(
+  doc: jsPDF,
+  config: IdCardLayoutConfig,
+  originX: number,
+  originY: number,
+  w: number,
+  h: number,
+  targetSide: "front" | "back",
+  isWhiteTheme = false
+) {
+  const phone = (config.hospitalContact?.phone || "").trim();
+  if (!config.hospitalContact?.enabled || !phone) return;
+  if ((config.hospitalContact?.side || "back") !== targetSide) return;
+
+  const label = (config.hospitalContact?.label ?? "Hospital Contact").trim();
+  const displayText = label ? `${label}: ${phone}` : phone;
+
+  const centerX = originX + w / 2;
+  const posX = config.positions?.hospitalContact?.x != null
+    ? originX + (config.positions.hospitalContact.x / 100) * w
+    : centerX;
+  const defaultYRatio = targetSide === "front" ? 0.83 : 0.91;
+  const posY = config.positions?.hospitalContact?.y != null
+    ? originY + (config.positions.hospitalContact.y / 100) * h
+    : originY + defaultYRatio * h;
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(4.8);
+  const textW = doc.getTextWidth(displayText);
+
+  if (!isWhiteTheme) {
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(posX - textW / 2 - 1.8, posY - 2.3, textW + 3.6, 3.2, 1.4, 1.4, "FD");
+    doc.setTextColor(15, 23, 42);
+  } else {
+    doc.setTextColor(255, 255, 255);
+  }
+
+  doc.text(displayText, posX, posY, { align: "center" });
+}
+
+/**
+ * Render Official ACME Staff ID Card Front (Portrait)
+ * Uses the background template image with dynamic staff data overlays
+ */
+async function renderAcmeStaffCardFront(
+  doc: jsPDF,
+  card: CardRenderData,
+  config: IdCardLayoutConfig,
+  originX: number,
+  originY: number
+) {
+  const w = CR80_HEIGHT; // 53.98 mm
+  const h = CR80_WIDTH; // 85.60 mm
+  const centerX = originX + w / 2;
+
+  // 1. Draw Background Image
+  const frontBgUrl = config.background?.frontImageUrl || "/templates/acme-staff-front.jpg";
+  const bgData = await loadImageDataUrl(frontBgUrl);
+  if (bgData) {
+    try {
+      doc.addImage(bgData, "JPEG", originX, originY, w, h);
+    } catch {
+      try {
+        doc.addImage(bgData, "PNG", originX, originY, w, h);
+      } catch {}
+    }
+  }
+
+  // 2. Photo Slot (~22.5mm x 27.2mm at scale 100%)
+  const photoScale = (config.photo?.scale ?? 100) / 100;
+  const photoW = 22.5 * photoScale;
+  const photoH = 27.2 * photoScale;
+  const photoCenterX = config.positions?.photo?.x != null
+    ? originX + (config.positions.photo.x / 100) * w
+    : centerX;
+  const rawPhotoY = config.positions?.photo?.y;
+  const photoCenterY = rawPhotoY != null
+    ? (rawPhotoY > 28
+        ? originY + (rawPhotoY / 100) * h
+        : originY + (rawPhotoY / 100) * h + photoH / 2)
+    : originY + (33.75 / 100) * h;
+
+  const photoToLoad = card.photoUrl || "/templates/generic-avatar.png";
+  const photoData = await loadImageDataUrl(photoToLoad);
+  if (photoData) {
+    try {
+      doc.addImage(
+        photoData,
+        "PNG",
+        photoCenterX - photoW / 2,
+        photoCenterY - photoH / 2,
+        photoW,
+        photoH
+      );
+    } catch {
+      try {
+        doc.addImage(
+          photoData,
+          "JPEG",
+          photoCenterX - photoW / 2,
+          photoCenterY - photoH / 2,
+          photoW,
+          photoH
+        );
+      } catch {}
+    }
+  }
+
+  // Saffron boundary/outline for photo
+  const [saffronR, saffronG, saffronB] = hexToRgb(config.theme?.secondaryColor || "#f39200");
+  doc.setDrawColor(saffronR, saffronG, saffronB);
+  doc.setLineWidth(0.6);
+  doc.roundedRect(
+    photoCenterX - photoW / 2,
+    photoCenterY - photoH / 2,
+    photoW,
+    photoH,
+    1.5,
+    1.5,
+    "S"
+  );
+
+  // 3. Staff Full Name
+  const nameY = config.positions?.name?.y != null
+    ? originY + (config.positions.name.y / 100) * h
+    : originY + 44.5;
+  const nameX = config.positions?.name?.x != null
+    ? originX + (config.positions.name.x / 100) * w
+    : centerX;
+
+  doc.setTextColor(0, 135, 81); // #008751
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.5);
+  doc.text((card.name || "Staff Name").toUpperCase(), nameX, nameY, { align: "center" });
+
+  // 4. Designation / Role
+  const roleY = config.positions?.role?.y != null
+    ? originY + (config.positions.role.y / 100) * h
+    : originY + 49.5;
+  const roleX = config.positions?.role?.x != null
+    ? originX + (config.positions.role.x / 100) * w
+    : centerX;
+
+  doc.setTextColor(15, 23, 42); // #0f172a
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(6.8);
+  doc.text(card.role || "Hospital Staff", roleX, roleY, { align: "center" });
+
+  // 5. Emp ID (Department omitted for ACME staff card front)
+  const codeY = config.positions?.code?.y != null
+    ? originY + (config.positions.code.y / 100) * h
+    : originY + 56.5;
+  const codeX = config.positions?.code?.x != null
+    ? originX + (config.positions.code.x / 100) * w
+    : centerX;
+
+  const empText = `Emp ID : ${card.code || "EMP-00000"}`;
+  doc.setFont("courier", "bold");
+  doc.setFontSize(6.2);
+  const textWidth = doc.getTextWidth(empText);
+  doc.setFillColor(240, 253, 244); // light green bg
+  doc.setDrawColor(0, 135, 81);
+  doc.setLineWidth(0.2);
+  doc.roundedRect(codeX - textWidth / 2 - 1.5, codeY - 2.5, textWidth + 3, 3.5, 0.5, 0.5, "FD");
+  doc.setTextColor(0, 135, 81);
+  doc.text(empText, codeX, codeY, { align: "center" });
+
+  // 6. Optional Anti-Counterfeit Verification QR Code (pure black QR, paired with Front Hospital Contact if enabled)
+  if (config.barcode?.enabled) {
+    const verifyUrl = card.qrVerifyToken
+      ? (typeof window !== "undefined"
+          ? `${window.location.origin}/verify/id/${card.qrVerifyToken}`
+          : `https://acmehospital.com/verify/id/${card.qrVerifyToken}`)
+      : `https://acmehospital.com/verify/id/${card.cardSerialNo || "sample"}`;
+
+    const frontContactPhone =
+      config.hospitalContact?.enabled &&
+      (config.hospitalContact?.side || "back") === "front"
+        ? (config.hospitalContact?.phone || "").trim()
+        : "";
+    const frontContactLabel = (config.hospitalContact?.label ?? "Hospital Contact").trim();
+
+    const qrSize = frontContactPhone ? 6.0 : 5.6;
+    const barCenterX = config.positions?.barcode?.x != null
+      ? originX + (config.positions.barcode.x / 100) * w
+      : centerX;
+    const barTopY = config.positions?.barcode?.y != null
+      ? originY + (config.positions.barcode.y / 100) * h
+      : originY + (78 / 100) * h;
+
+    const qrImg = await generateQrDataUrl(verifyUrl, {
+      dark: "#000000",
+      light: "#00000000",
+      margin: 0,
+    });
+
+    if (frontContactPhone) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(4.2);
+      const labelW = frontContactLabel ? doc.getTextWidth(frontContactLabel.toUpperCase()) : 0;
+      doc.setFont("courier", "bold");
+      doc.setFontSize(5.2);
+      const phoneW = doc.getTextWidth(frontContactPhone);
+      const textBlockW = Math.max(labelW, phoneW);
+      const totalW = qrSize + 3.2 + textBlockW;
+      const startX = barCenterX - totalW / 2;
+
+      if (qrImg) {
+        try {
+          doc.addImage(qrImg, "PNG", startX, barTopY, qrSize, qrSize);
+        } catch {}
+      }
+
+      const divX = startX + qrSize + 1.5;
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.25);
+      doc.line(divX, barTopY + 0.5, divX, barTopY + qrSize - 0.5);
+
+      const textX = divX + 1.7;
+      if (frontContactLabel) {
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(4.2);
+        doc.setTextColor(71, 85, 105);
+        doc.text(frontContactLabel.toUpperCase(), textX, barTopY + 2.3);
+      }
+      doc.setFont("courier", "bold");
+      doc.setFontSize(5.2);
+      doc.setTextColor(15, 23, 42);
+      doc.text(frontContactPhone, textX, frontContactLabel ? barTopY + 4.7 : barTopY + 3.6);
+    } else if (qrImg) {
+      try {
+        doc.addImage(qrImg, "PNG", barCenterX - qrSize / 2, barTopY, qrSize, qrSize);
+      } catch {}
+    }
+  }
+
+  // 7. Optional Authorized Signature if placed on front
+  if (config.signature?.enabled && (config.signature?.side || "front") === "front") {
+    await drawPositionedSignature(doc, config, originX, originY, w, h, {
+      defaultYRatio: 0.88,
+      imgW: 30,
+      imgH: 8,
+      imgOffsetY: 0.3,
+      lineW: 32,
+      lineOffsetY: -0.5,
+      lineColor: [148, 163, 184],
+      textColor: [30, 41, 59],
+      baseFontSize: 6.5,
+      maxFontSize: 8.5,
+      defaultLabel: "Authorised Signature",
+    });
+  }
+
+  // 8. Standalone Hospital Contact No. on front only when Front QR is off
+  if (!config.barcode?.enabled) {
+    drawHospitalContactBlock(doc, config, originX, originY, w, h, "front", false);
+  }
+}
+
+/**
+ * Render Official ACME Staff ID Card Back (Portrait)
+ * Uses the background template image with dynamic staff data overlays
+ */
+async function renderAcmeStaffCardBack(
+  doc: jsPDF,
+  card: CardRenderData,
+  config: IdCardLayoutConfig,
+  originX: number,
+  originY: number
+) {
+  const w = CR80_HEIGHT; // 53.98 mm
+  const h = CR80_WIDTH; // 85.60 mm
+  const centerX = originX + w / 2;
+
+  // 1. Draw Background Image
+  const backBgUrl = config.background?.backImageUrl || "/templates/acme-staff-back.jpg";
+  const bgData = await loadImageDataUrl(backBgUrl);
+  if (bgData) {
+    try {
+      doc.addImage(bgData, "JPEG", originX, originY, w, h);
+    } catch {
+      try {
+        doc.addImage(bgData, "PNG", originX, originY, w, h);
+      } catch {}
+    }
+  }
+
+  // 2. Staff Details (Date of Birth, Address, Contact No, Blood Group, Spouse Name / Parent Details)
+  let currY = config.positions?.backDetails?.y != null
+    ? originY + (config.positions.backDetails.y / 100) * h
+    : originY + 11.0;
+  const labelX = config.positions?.backDetails?.x != null
+    ? originX + (config.positions.backDetails.x / 100) * w
+    : originX + 4.5;
+  const colonX = labelX + 21;
+  const valX = labelX + 23;
+  const maxValWidth = w - (valX - originX) - 3.5;
+
+  const drawRow = (label: string, value: string, isRed = false) => {
+    doc.setTextColor(100, 116, 139);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(5.0);
+    doc.text(label, labelX, currY);
+    doc.text(":", colonX, currY);
+    if (isRed) {
+      doc.setTextColor(220, 38, 38);
+      doc.setFont("helvetica", "bold");
+    } else {
+      doc.setTextColor(15, 23, 42);
+      doc.setFont("helvetica", "normal");
+    }
+    let splitLines = doc.splitTextToSize(value, maxValWidth);
+    if (label === "Address" && splitLines.length > 3) {
+      splitLines = splitLines.slice(0, 3);
+    }
+    doc.text(splitLines, valX, currY);
+    currY += splitLines.length > 1 ? 2.6 * splitLines.length : 3.0;
+  };
+
+  // 1. Date of Birth
+  const dobVal = formatDateDdMonYyyy(card.dob || card.dateOfBirth) || card.dob || "N/A";
+  drawRow("Date of Birth", dobVal);
+
+  // 2. Address
+  drawRow("Address", card.address || "N/A");
+
+  // 3. Contact No.
+  const contactVal = card.contactNo || card.phone || card.emergencyContact || "N/A";
+  drawRow("Contact No.", contactVal);
+
+  // 4. Blood Group
+  drawRow("Blood Group", card.bloodGroup || "N/A", true);
+
+  // 5. Spouse Name if married, otherwise Parent Details
+  const isMarried = card.isMarried ?? (/married/i.test(card.maritalStatus || "") || Boolean(card.spouseName));
+  const spouseOrParentLabel = isMarried ? "Spouse Name" : "Parent Details";
+  const spouseOrParentValue = isMarried
+    ? (card.spouseName || "N/A")
+    : (card.parentDetails || card.fatherName || card.motherName || card.emergencyContactName || "N/A");
+  drawRow(spouseOrParentLabel, spouseOrParentValue);
+
+  // 6. Validity Range (e.g. "01-DEC-2026 to 31-AUG-2030")
+  const validityText = formatValidityRange(card, config);
+  if (validityText) {
+    drawRow(config.validity?.label || "Validity", validityText);
+  }
+
+  // 3. Terms / Instructions (Optional based on config.termsEnabled)
+  const isTermsActive = config.termsEnabled !== undefined ? config.termsEnabled : false;
+  if (isTermsActive) {
+    const termsY = config.positions?.terms?.y != null
+      ? originY + (config.positions.terms.y / 100) * h
+      : Math.max(originY + 28.5, currY + 1.5);
+    const termsBoxW = w - 8;
+    const termsBoxX = centerX - termsBoxW / 2;
+
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(termsBoxX, termsY - 2, termsBoxW, 17, 1, 1, "FD");
+
+    doc.setTextColor(30, 41, 59);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(4.2);
+    const terms = (config.termsText ||
+      "1) This identity card is the property of ACME Fertility & HealthCare Centre.\n2) The card must be visibly worn at all times while on duty in the hospital.\n3) Loss of this card must be immediately reported to the HR Department.\n4) If found, please return to ACME HR Department, Palace Compound, Imphal East."
+    ).replace(/\\n/g, "\n");
+    const splitTerms = doc.splitTextToSize(terms, termsBoxW - 3);
+    doc.text(splitTerms, termsBoxX + 1.5, termsY + 0.5);
+  }
+
+  // 4. Optional Authorized Signature if placed on back
+  if (config.signature?.enabled && config.signature?.side === "back") {
+    await drawPositionedSignature(doc, config, originX, originY, w, h, {
+      defaultYRatio: 0.86,
+      imgW: 30,
+      imgH: 8,
+      imgOffsetY: 0.3,
+      lineW: 32,
+      lineOffsetY: -0.5,
+      lineColor: [148, 163, 184],
+      textColor: [30, 41, 59],
+      baseFontSize: 6.5,
+      maxFontSize: 8.5,
+      defaultLabel: "Authorised Signature",
+    });
+  }
+
+  // 5. Optional Hospital Contact No. (if placed on back)
+  drawHospitalContactBlock(doc, config, originX, originY, w, h, "back", false);
+}
+
+/**
  * Render Official ACON Student ID Card Front (Portrait)
  * Uses exclusively the background template image with dynamic student data overlays
  */
@@ -215,18 +705,14 @@ async function renderAconStudentCardFront(
     }
   }
 
-  // 2. Circular Photo with White Ring Border
-  const photoRadius = 9.5;
+  // 2. Circular Photo Slot (Edge-to-edge fill with 0 padding/margin)
+  const photoRadius = 12.9;
   const photoCenterX = config.positions?.photo?.x != null
     ? originX + (config.positions.photo.x / 100) * w
     : centerX;
-  const photoCenterY = config.positions?.photo?.y != null
+  const photoCenterY = config.positions?.photo?.y != null && config.positions.photo.y > 25
     ? originY + (config.positions.photo.y / 100) * h
-    : originY + 28.5;
-
-  // Background white circle for photo
-  doc.setFillColor(255, 255, 255);
-  doc.circle(photoCenterX, photoCenterY, photoRadius + 0.8, "F");
+    : originY + (config.positions?.photo?.y != null ? (config.positions.photo.y / 100) * h + photoRadius : 33.4);
 
   // Draw Photo (loads generic avatar placeholder if no photoUrl provided)
   let hasDrawnPhoto = false;
@@ -264,11 +750,6 @@ async function renderAconStudentCardFront(
     doc.setFillColor(148, 163, 184);
     doc.circle(photoCenterX, photoCenterY - 1.8, photoRadius * 0.38, "F");
   }
-
-  // White crisp ring around photo
-  doc.setDrawColor(255, 255, 255);
-  doc.setLineWidth(0.9);
-  doc.circle(photoCenterX, photoCenterY, photoRadius, "S");
 
   // 3. Student Full Name (supports custom drag & drop position)
   const nameX = config.positions?.name?.x != null
@@ -313,36 +794,21 @@ async function renderAconStudentCardFront(
   drawFieldRow("Blood Group", card.bloodGroup || "A+ ve");
   drawFieldRow("Parent's No.", card.emergencyContact || "+91 8076 417 706");
 
-  // 5. Authorized Signatory Designation & Signature (supports custom drag & drop position)
-  if (config.signature?.enabled !== false) {
-    const sigCenterX = config.positions?.signature?.x != null
-      ? originX + (config.positions.signature.x / 100) * w
-      : centerX;
-    const sigCenterY = config.positions?.signature?.y != null
-      ? originY + (config.positions.signature.y / 100) * h
-      : originY + 76.5;
-
-    // Draw signature image if present
-    if (config.signature?.imageUrl) {
-      const sigData = await loadImageDataUrl(config.signature.imageUrl);
-      if (sigData) {
-        try {
-          doc.addImage(sigData, "PNG", sigCenterX - 11, sigCenterY - 6.5, 22, 5.5);
-        } catch {}
-      }
-    } else {
-      // Crisp white signature line
-      doc.setDrawColor(255, 255, 255);
-      doc.setLineWidth(0.35);
-      doc.line(sigCenterX - 14, sigCenterY - 1.2, sigCenterX + 14, sigCenterY - 1.2);
-    }
-
-    // Designation Label
-    doc.setTextColor(255, 255, 255);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(6.2);
-    const label = config.signature?.label || "Principal Signature";
-    doc.text(label, sigCenterX, sigCenterY + 2.2, { align: "center" });
+  // 5. Authorized Signatory Designation & Signature (if placed on front)
+  if (config.signature?.enabled !== false && (config.signature?.side || "front") === "front") {
+    await drawPositionedSignature(doc, config, originX, originY, w, h, {
+      defaultYRatio: 76.5 / 85.6,
+      imgW: 22,
+      imgH: 5.5,
+      imgOffsetY: 0.2,
+      lineW: 28,
+      lineOffsetY: -0.4,
+      lineColor: [255, 255, 255],
+      textColor: [255, 255, 255],
+      baseFontSize: 6.2,
+      maxFontSize: 8,
+      defaultLabel: "Principal Signature",
+    });
   }
 
   // 6. Anti-Counterfeit Verification Barcode / QR on Front
@@ -455,6 +921,9 @@ async function renderAconStudentCardFront(
       }
     }
   }
+
+  // 7. Optional Hospital Contact No. (if placed on front)
+  drawHospitalContactBlock(doc, config, originX, originY, w, h, "front", true);
 }
 
 /**
@@ -582,32 +1051,55 @@ async function renderAconStudentCardBack(
   }
 
   // 5. Cardholder Terms & Return Policy / Instructions Box
-  const rawTerms = config.termsText ||
-    "INSTRUCTIONS : 1) This card must be worn to display when in the College premises 2) This card is not transferable 3) In case of loss of identity card the holder of this card must intimate the Registrar's office immediately 4) Any one who finds this card is requested to deposit it with the Registrar's office 5) This card must be returned at the time of collection of result at the end of the academic year.";
+  const isStudentTermsActive = config.termsEnabled !== undefined ? config.termsEnabled : true;
+  if (isStudentTermsActive) {
+    const rawTerms = config.termsText ||
+      "INSTRUCTIONS : 1) This card must be worn to display when in the College premises 2) This card is not transferable 3) In case of loss of identity card the holder of this card must intimate the Registrar's office immediately 4) Any one who finds this card is requested to deposit it with the Registrar's office 5) This card must be returned at the time of collection of result at the end of the academic year.";
 
-  const termsBoxW = w - 6;
-  const termsBoxX = originX + 3;
-  const termsBoxY = config.positions?.terms?.y != null
-    ? originY + (config.positions.terms.y / 100) * h
-    : originY + 55;
-  const termsBoxH = 26;
+    const termsBoxW = w - 6;
+    const termsBoxX = originX + 3;
+    const termsBoxY = config.positions?.terms?.y != null
+      ? originY + (config.positions.terms.y / 100) * h
+      : originY + 55;
+    const termsBoxH = 26;
 
-  // White rounded background card
-  doc.setFillColor(255, 255, 255);
-  doc.roundedRect(termsBoxX, termsBoxY, termsBoxW, termsBoxH, 1.8, 1.8, "F");
+    // White rounded background card
+    doc.setFillColor(255, 255, 255);
+    doc.roundedRect(termsBoxX, termsBoxY, termsBoxW, termsBoxH, 1.8, 1.8, "F");
 
-  // Render text inside
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(4.1);
-  doc.setTextColor(33, 47, 96);
-  const cleanTerms = rawTerms.replace(/\\n/g, "\n");
-  const splitTerms = doc.splitTextToSize(cleanTerms, termsBoxW - 3);
-  doc.text(splitTerms, termsBoxX + 1.5, termsBoxY + 3.2);
+    // Render text inside
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(4.1);
+    doc.setTextColor(33, 47, 96);
+    const cleanTerms = rawTerms.replace(/\\n/g, "\n");
+    const splitTerms = doc.splitTextToSize(cleanTerms, termsBoxW - 3);
+    doc.text(splitTerms, termsBoxX + 1.5, termsBoxY + 3.2);
 
-  if (config.returnAddress) {
-    doc.setFontSize(3.8);
-    doc.text(`Return: ${config.returnAddress}`, termsBoxX + 1.5, termsBoxY + termsBoxH - 1.5);
+    if (config.returnAddress) {
+      doc.setFontSize(3.8);
+      doc.text(`Return: ${config.returnAddress}`, termsBoxX + 1.5, termsBoxY + termsBoxH - 1.5);
+    }
   }
+
+  // 6. Optional Authorized Signature if placed on back
+  if (config.signature?.enabled !== false && config.signature?.side === "back") {
+    await drawPositionedSignature(doc, config, originX, originY, w, h, {
+      defaultYRatio: 0.88,
+      imgW: 22,
+      imgH: 5.5,
+      imgOffsetY: 0.2,
+      lineW: 28,
+      lineOffsetY: -0.4,
+      lineColor: [33, 47, 96],
+      textColor: [33, 47, 96],
+      baseFontSize: 6.2,
+      maxFontSize: 8,
+      defaultLabel: "Principal Signature",
+    });
+  }
+
+  // 7. Optional Hospital Contact No. (if placed on back)
+  drawHospitalContactBlock(doc, config, originX, originY, w, h, "back", false);
 }
 
 /**
@@ -624,22 +1116,20 @@ export async function renderCardFront(
   const isAconStudent =
     card.entityType === "student" || config.theme?.cardVariant === "acon-official-student";
 
-  const effectiveLandscape = isAconStudent ? false : isLandscape;
+  const isAcmeStaff =
+    !isLandscape &&
+    (config.theme?.cardVariant === "acme-official-staff" ||
+      (!isAconStudent && (config.background?.useCustomBackground || Boolean(config.background?.frontImageUrl))));
+
+  const effectiveLandscape = (isAconStudent || isAcmeStaff) ? false : isLandscape;
   const w = effectiveLandscape ? CR80_WIDTH : CR80_HEIGHT;
   const h = effectiveLandscape ? CR80_HEIGHT : CR80_WIDTH;
 
-  // Direct High-Res PNG Placement inside PDF
-  if (card.frontPngData) {
-    try {
-      doc.addImage(card.frontPngData, "PNG", originX, originY, w, h);
-      return;
-    } catch (e) {
-      console.warn("Failed to place frontPngData image inside PDF", e);
-    }
-  }
-
   if (isAconStudent) {
     return await renderAconStudentCardFront(doc, card, config, originX, originY);
+  }
+  if (isAcmeStaff) {
+    return await renderAcmeStaffCardFront(doc, card, config, originX, originY);
   }
 
   const [primaryR, primaryG, primaryB] = hexToRgb(config.theme.primaryColor || "#0284c7");
@@ -840,6 +1330,9 @@ export async function renderCardFront(
   // Bottom color accent line
   doc.setFillColor(primaryR, primaryG, primaryB);
   doc.rect(originX, originY + h - 1.5, w, 1.5, "F");
+
+  // Optional Hospital Contact No. (if placed on front)
+  drawHospitalContactBlock(doc, config, originX, originY, w, h, "front", false);
 }
 
 /**
@@ -856,22 +1349,20 @@ export async function renderCardBack(
   const isAconStudent =
     card.entityType === "student" || config.theme?.cardVariant === "acon-official-student";
 
-  const effectiveLandscape = isAconStudent ? false : isLandscape;
+  const isAcmeStaff =
+    !isLandscape &&
+    (config.theme?.cardVariant === "acme-official-staff" ||
+      (!isAconStudent && (config.background?.useCustomBackground || Boolean(config.background?.frontImageUrl))));
+
+  const effectiveLandscape = (isAconStudent || isAcmeStaff) ? false : isLandscape;
   const w = effectiveLandscape ? CR80_WIDTH : CR80_HEIGHT;
   const h = effectiveLandscape ? CR80_HEIGHT : CR80_WIDTH;
 
-  // Direct High-Res PNG Placement inside PDF
-  if (card.backPngData) {
-    try {
-      doc.addImage(card.backPngData, "PNG", originX, originY, w, h);
-      return;
-    } catch (e) {
-      console.warn("Failed to place backPngData image inside PDF", e);
-    }
-  }
-
   if (isAconStudent) {
     return await renderAconStudentCardBack(doc, card, config, originX, originY);
+  }
+  if (isAcmeStaff) {
+    return await renderAcmeStaffCardBack(doc, card, config, originX, originY);
   }
 
   const [primaryR, primaryG, primaryB] = hexToRgb(config.theme.primaryColor || "#0284c7");
@@ -908,15 +1399,18 @@ export async function renderCardBack(
   if (card.validUntil) drawRow("Valid Until", formatDateDdMonYyyy(card.validUntil));
   drawRow("Card Serial", card.cardSerialNo);
 
-  // 4. Terms of Use
-  currY += 1.5;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(4.5);
-  doc.setTextColor(100, 116, 139);
-  const terms = config.termsText || "This card is strictly non-transferable and remains property of ACME. Report loss immediately.";
-  const splitTerms = doc.splitTextToSize(terms, w - 10);
-  doc.text(splitTerms, originX + 5, currY);
-  currY += splitTerms.length * 2.2 + 2;
+  // 4. Terms of Use (Optional based on config.termsEnabled)
+  const isTermsActive = config.termsEnabled !== undefined ? config.termsEnabled : false;
+  if (isTermsActive) {
+    currY += 1.5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(4.5);
+    doc.setTextColor(100, 116, 139);
+    const terms = config.termsText || "This card is strictly non-transferable and remains property of ACME. Report loss immediately.";
+    const splitTerms = doc.splitTextToSize(terms, w - 10);
+    doc.text(splitTerms, originX + 5, currY);
+    currY += splitTerms.length * 2.2 + 2;
+  }
 
   // 5. Verification QR Code & Authorized Signature
   const qrSize = isLandscape ? 16 : 17;
@@ -942,32 +1436,47 @@ export async function renderCardBack(
   doc.setTextColor(100, 116, 139);
   doc.text("Scan to verify", qrX + qrSize / 2, originY + h - 2, { align: "center" });
 
-  // Signature Block (Right side)
-  const signX = originX + w - 5;
-  const signY = originY + h - 5;
+  // Signature Block (Right side) - Separate size & scale adjustment
+  if (config.signature?.enabled !== false && (config.signature?.side || "back") === "back") {
+    const scale = (config.signature?.scale ?? 100) / 100;
+    const signX = originX + w - 5;
+    const signY = originY + h - 5;
+    const imgW = 32 * scale;
+    const imgH = 8 * scale;
+    const lineW = 36 * scale;
 
-  if (config.signature?.imageUrl) {
-    const sigData = await loadImageDataUrl(config.signature.imageUrl);
-    if (sigData) {
-      try {
-        doc.addImage(sigData, "PNG", signX - 25, signY - 7.5, 25, 5);
-      } catch {}
+    if (config.signature?.imageUrl) {
+      const sigData = await loadImageDataUrl(config.signature.imageUrl);
+      if (sigData) {
+        try {
+          doc.addImage(sigData, "PNG", signX - imgW, signY - imgH - 0.5, imgW, imgH);
+        } catch {
+          try {
+            doc.addImage(sigData, "JPEG", signX - imgW, signY - imgH - 0.5, imgW, imgH);
+          } catch {}
+        }
+      }
     }
-  } else {
-    // Signature line
-    doc.setDrawColor(148, 163, 184);
-    doc.setLineWidth(0.3);
-    doc.line(signX - 32, signY - 2, signX, signY - 2);
-  }
 
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(5.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text(config.signature.label || "Authorized Signatory", signX, signY, { align: "right" });
+    if (config.signature?.showLine !== false) {
+      // Signature line
+      doc.setDrawColor(148, 163, 184);
+      doc.setLineWidth(0.35);
+      doc.line(signX - lineW, signY - 0.8, signX, signY - 0.8);
+    }
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(Math.max(4.5, Math.min(8, 6 * scale)));
+    doc.setTextColor(15, 23, 42);
+    doc.text(config.signature?.label || "Authorized Signatory", signX, signY + 0.8, { align: "right" });
+  }
 
   // Bottom colored line
   doc.setFillColor(primaryR, primaryG, primaryB);
   doc.rect(originX, originY + h - 1.5, w, 1.5, "F");
+
+  // Optional Hospital Contact No. (if placed on back)
+  drawHospitalContactBlock(doc, config, originX, originY, w, h, "back", false);
 }
 
 /**
@@ -979,7 +1488,11 @@ export async function generateSingleCardPdf(
 ): Promise<Blob> {
   const isAconStudent =
     card.entityType === "student" || template.layoutConfig.theme?.cardVariant === "acon-official-student";
-  const isLandscape = isAconStudent ? false : template.orientation === "landscape";
+  const isAcmeStaff =
+    template.orientation !== "landscape" &&
+    (template.layoutConfig.theme?.cardVariant === "acme-official-staff" ||
+      (!isAconStudent && Boolean(template.layoutConfig.background?.useCustomBackground || template.layoutConfig.background?.frontImageUrl)));
+  const isLandscape = (isAconStudent || isAcmeStaff) ? false : template.orientation === "landscape";
   const w = isLandscape ? CR80_WIDTH : CR80_HEIGHT;
   const h = isLandscape ? CR80_HEIGHT : CR80_WIDTH;
 
@@ -995,6 +1508,49 @@ export async function generateSingleCardPdf(
   // Page 2: Back
   doc.addPage([w, h], isLandscape ? "landscape" : "portrait");
   await renderCardBack(doc, card, template.layoutConfig, isLandscape, 0, 0);
+
+  return doc.output("blob");
+}
+
+/**
+ * Generate Batch CR80 Card PDF (2 pages per card: Front on odd pages, Back on even pages)
+ */
+export async function generateBatchCr80Pdf(
+  cards: CardRenderData[],
+  template: IdCardTemplate
+): Promise<Blob> {
+  if (cards.length === 0) {
+    throw new Error("No cards to generate");
+  }
+
+  const isAconStudent =
+    cards[0].entityType === "student" || template.layoutConfig.theme?.cardVariant === "acon-official-student";
+  const isAcmeStaff =
+    template.orientation !== "landscape" &&
+    (template.layoutConfig.theme?.cardVariant === "acme-official-staff" ||
+      (!isAconStudent && Boolean(template.layoutConfig.background?.useCustomBackground || template.layoutConfig.background?.frontImageUrl)));
+  const isLandscape = (isAconStudent || isAcmeStaff) ? false : template.orientation === "landscape";
+  const w = isLandscape ? CR80_WIDTH : CR80_HEIGHT;
+  const h = isLandscape ? CR80_HEIGHT : CR80_WIDTH;
+
+  const doc = new jsPDF({
+    orientation: isLandscape ? "landscape" : "portrait",
+    unit: "mm",
+    format: [w, h],
+  });
+
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i];
+    if (i > 0) {
+      doc.addPage([w, h], isLandscape ? "landscape" : "portrait");
+    }
+    // Front side (Page 2*i + 1)
+    await renderCardFront(doc, card, template.layoutConfig, isLandscape, 0, 0);
+
+    // Back side (Page 2*i + 2)
+    doc.addPage([w, h], isLandscape ? "landscape" : "portrait");
+    await renderCardBack(doc, card, template.layoutConfig, isLandscape, 0, 0);
+  }
 
   return doc.output("blob");
 }
@@ -1035,7 +1591,11 @@ export async function generateBatchImpositionPdf(
   const isAconStudent =
     (cards.length > 0 && cards[0].entityType === "student") ||
     template.layoutConfig.theme?.cardVariant === "acon-official-student";
-  const isLandscape = isAconStudent ? false : template.orientation === "landscape";
+  const isAcmeStaff =
+    template.orientation !== "landscape" &&
+    (template.layoutConfig.theme?.cardVariant === "acme-official-staff" ||
+      (!isAconStudent && Boolean(template.layoutConfig.background?.useCustomBackground || template.layoutConfig.background?.frontImageUrl)));
+  const isLandscape = (isAconStudent || isAcmeStaff) ? false : template.orientation === "landscape";
   const cardW = isLandscape ? CR80_WIDTH : CR80_HEIGHT;
   const cardH = isLandscape ? CR80_HEIGHT : CR80_WIDTH;
 

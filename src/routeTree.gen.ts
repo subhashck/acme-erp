@@ -13,11 +13,13 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as ChangePasswordRouteImport } from './routes/change-password'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedSopsRouteImport } from './routes/_authenticated/sops'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedDoctorCbtRouteImport } from './routes/_authenticated/doctor-cbt'
 import { Route as AuthenticatedCommunicationRouteImport } from './routes/_authenticated/communication'
 import { Route as AuthenticatedCollegeRouteImport } from './routes/_authenticated/college'
 import { Route as AuthenticatedAssessmentsRouteImport } from './routes/_authenticated/assessments'
+import { Route as AuthenticatedSopsIndexRouteImport } from './routes/_authenticated/sops/index'
 import { Route as AuthenticatedIdCardsIndexRouteImport } from './routes/_authenticated/id-cards/index'
 import { Route as AuthenticatedFrontOfficeIndexRouteImport } from './routes/_authenticated/front-office/index'
 import { Route as AuthenticatedDoctorCbtIndexRouteImport } from './routes/_authenticated/doctor-cbt/index'
@@ -26,6 +28,7 @@ import { Route as AuthenticatedCapitalIndexRouteImport } from './routes/_authent
 import { Route as AuthenticatedAssessmentsIndexRouteImport } from './routes/_authenticated/assessments/index'
 import { Route as VerifyIdTokenRouteImport } from './routes/verify/id/$token'
 import { Route as SharedReportTokenRouteImport } from './routes/shared/report/$token'
+import { Route as AuthenticatedSopsIdRouteImport } from './routes/_authenticated/sops/$id'
 import { Route as AuthenticatedPurchasesVendorsRouteImport } from './routes/_authenticated/purchases/vendors'
 import { Route as AuthenticatedPurchasesUnitTypesRouteImport } from './routes/_authenticated/purchases/unit-types'
 import { Route as AuthenticatedPurchasesPurchaseOrdersRouteImport } from './routes/_authenticated/purchases/purchase-orders'
@@ -156,6 +159,11 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedSopsRoute = AuthenticatedSopsRouteImport.update({
+  id: '/sops',
+  path: '/sops',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -183,6 +191,11 @@ const AuthenticatedAssessmentsRoute =
     path: '/assessments',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedSopsIndexRoute = AuthenticatedSopsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthenticatedSopsRoute,
+} as any)
 const AuthenticatedIdCardsIndexRoute =
   AuthenticatedIdCardsIndexRouteImport.update({
     id: '/id-cards/',
@@ -228,6 +241,11 @@ const SharedReportTokenRoute = SharedReportTokenRouteImport.update({
   id: '/shared/report/$token',
   path: '/shared/report/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedSopsIdRoute = AuthenticatedSopsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AuthenticatedSopsRoute,
 } as any)
 const AuthenticatedPurchasesVendorsRoute =
   AuthenticatedPurchasesVendorsRouteImport.update({
@@ -894,6 +912,7 @@ export interface FileRoutesByFullPath {
   '/communication': typeof AuthenticatedCommunicationRoute
   '/doctor-cbt': typeof AuthenticatedDoctorCbtRouteWithChildren
   '/settings': typeof AuthenticatedSettingsRoute
+  '/sops': typeof AuthenticatedSopsRouteWithChildren
   '/accounts/bank-accounts': typeof AuthenticatedAccountsBankAccountsRoute
   '/accounts/bank-expenses': typeof AuthenticatedAccountsBankExpensesRoute
   '/accounts/consultant-charges': typeof AuthenticatedAccountsConsultantChargesRoute
@@ -967,6 +986,7 @@ export interface FileRoutesByFullPath {
   '/purchases/purchase-orders': typeof AuthenticatedPurchasesPurchaseOrdersRouteWithChildren
   '/purchases/unit-types': typeof AuthenticatedPurchasesUnitTypesRoute
   '/purchases/vendors': typeof AuthenticatedPurchasesVendorsRoute
+  '/sops/$id': typeof AuthenticatedSopsIdRoute
   '/shared/report/$token': typeof SharedReportTokenRoute
   '/verify/id/$token': typeof VerifyIdTokenRoute
   '/assessments/': typeof AuthenticatedAssessmentsIndexRoute
@@ -975,6 +995,7 @@ export interface FileRoutesByFullPath {
   '/doctor-cbt/': typeof AuthenticatedDoctorCbtIndexRoute
   '/front-office/': typeof AuthenticatedFrontOfficeIndexRoute
   '/id-cards/': typeof AuthenticatedIdCardsIndexRoute
+  '/sops/': typeof AuthenticatedSopsIndexRoute
   '/accounts/reports/$id': typeof AuthenticatedAccountsReportsIdRoute
   '/accounts/reports/new': typeof AuthenticatedAccountsReportsNewRoute
   '/assessments/certificates/$attemptId': typeof AuthenticatedAssessmentsCertificatesAttemptIdRoute
@@ -1091,6 +1112,7 @@ export interface FileRoutesByTo {
   '/purchases/items': typeof AuthenticatedPurchasesItemsRoute
   '/purchases/unit-types': typeof AuthenticatedPurchasesUnitTypesRoute
   '/purchases/vendors': typeof AuthenticatedPurchasesVendorsRoute
+  '/sops/$id': typeof AuthenticatedSopsIdRoute
   '/shared/report/$token': typeof SharedReportTokenRoute
   '/verify/id/$token': typeof VerifyIdTokenRoute
   '/assessments': typeof AuthenticatedAssessmentsIndexRoute
@@ -1099,6 +1121,7 @@ export interface FileRoutesByTo {
   '/doctor-cbt': typeof AuthenticatedDoctorCbtIndexRoute
   '/front-office': typeof AuthenticatedFrontOfficeIndexRoute
   '/id-cards': typeof AuthenticatedIdCardsIndexRoute
+  '/sops': typeof AuthenticatedSopsIndexRoute
   '/accounts/reports/$id': typeof AuthenticatedAccountsReportsIdRoute
   '/accounts/reports/new': typeof AuthenticatedAccountsReportsNewRoute
   '/assessments/certificates/$attemptId': typeof AuthenticatedAssessmentsCertificatesAttemptIdRoute
@@ -1147,6 +1170,7 @@ export interface FileRoutesById {
   '/_authenticated/communication': typeof AuthenticatedCommunicationRoute
   '/_authenticated/doctor-cbt': typeof AuthenticatedDoctorCbtRouteWithChildren
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/sops': typeof AuthenticatedSopsRouteWithChildren
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/accounts/bank-accounts': typeof AuthenticatedAccountsBankAccountsRoute
   '/_authenticated/accounts/bank-expenses': typeof AuthenticatedAccountsBankExpensesRoute
@@ -1221,6 +1245,7 @@ export interface FileRoutesById {
   '/_authenticated/purchases/purchase-orders': typeof AuthenticatedPurchasesPurchaseOrdersRouteWithChildren
   '/_authenticated/purchases/unit-types': typeof AuthenticatedPurchasesUnitTypesRoute
   '/_authenticated/purchases/vendors': typeof AuthenticatedPurchasesVendorsRoute
+  '/_authenticated/sops/$id': typeof AuthenticatedSopsIdRoute
   '/shared/report/$token': typeof SharedReportTokenRoute
   '/verify/id/$token': typeof VerifyIdTokenRoute
   '/_authenticated/assessments/': typeof AuthenticatedAssessmentsIndexRoute
@@ -1229,6 +1254,7 @@ export interface FileRoutesById {
   '/_authenticated/doctor-cbt/': typeof AuthenticatedDoctorCbtIndexRoute
   '/_authenticated/front-office/': typeof AuthenticatedFrontOfficeIndexRoute
   '/_authenticated/id-cards/': typeof AuthenticatedIdCardsIndexRoute
+  '/_authenticated/sops/': typeof AuthenticatedSopsIndexRoute
   '/_authenticated/accounts/reports/$id': typeof AuthenticatedAccountsReportsIdRoute
   '/_authenticated/accounts/reports/new': typeof AuthenticatedAccountsReportsNewRoute
   '/_authenticated/assessments/certificates/$attemptId': typeof AuthenticatedAssessmentsCertificatesAttemptIdRoute
@@ -1278,6 +1304,7 @@ export interface FileRouteTypes {
     | '/communication'
     | '/doctor-cbt'
     | '/settings'
+    | '/sops'
     | '/accounts/bank-accounts'
     | '/accounts/bank-expenses'
     | '/accounts/consultant-charges'
@@ -1351,6 +1378,7 @@ export interface FileRouteTypes {
     | '/purchases/purchase-orders'
     | '/purchases/unit-types'
     | '/purchases/vendors'
+    | '/sops/$id'
     | '/shared/report/$token'
     | '/verify/id/$token'
     | '/assessments/'
@@ -1359,6 +1387,7 @@ export interface FileRouteTypes {
     | '/doctor-cbt/'
     | '/front-office/'
     | '/id-cards/'
+    | '/sops/'
     | '/accounts/reports/$id'
     | '/accounts/reports/new'
     | '/assessments/certificates/$attemptId'
@@ -1475,6 +1504,7 @@ export interface FileRouteTypes {
     | '/purchases/items'
     | '/purchases/unit-types'
     | '/purchases/vendors'
+    | '/sops/$id'
     | '/shared/report/$token'
     | '/verify/id/$token'
     | '/assessments'
@@ -1483,6 +1513,7 @@ export interface FileRouteTypes {
     | '/doctor-cbt'
     | '/front-office'
     | '/id-cards'
+    | '/sops'
     | '/accounts/reports/$id'
     | '/accounts/reports/new'
     | '/assessments/certificates/$attemptId'
@@ -1530,6 +1561,7 @@ export interface FileRouteTypes {
     | '/_authenticated/communication'
     | '/_authenticated/doctor-cbt'
     | '/_authenticated/settings'
+    | '/_authenticated/sops'
     | '/_authenticated/'
     | '/_authenticated/accounts/bank-accounts'
     | '/_authenticated/accounts/bank-expenses'
@@ -1604,6 +1636,7 @@ export interface FileRouteTypes {
     | '/_authenticated/purchases/purchase-orders'
     | '/_authenticated/purchases/unit-types'
     | '/_authenticated/purchases/vendors'
+    | '/_authenticated/sops/$id'
     | '/shared/report/$token'
     | '/verify/id/$token'
     | '/_authenticated/assessments/'
@@ -1612,6 +1645,7 @@ export interface FileRouteTypes {
     | '/_authenticated/doctor-cbt/'
     | '/_authenticated/front-office/'
     | '/_authenticated/id-cards/'
+    | '/_authenticated/sops/'
     | '/_authenticated/accounts/reports/$id'
     | '/_authenticated/accounts/reports/new'
     | '/_authenticated/assessments/certificates/$attemptId'
@@ -1689,6 +1723,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/sops': {
+      id: '/_authenticated/sops'
+      path: '/sops'
+      fullPath: '/sops'
+      preLoaderRoute: typeof AuthenticatedSopsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/settings': {
       id: '/_authenticated/settings'
       path: '/settings'
@@ -1723,6 +1764,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/assessments'
       preLoaderRoute: typeof AuthenticatedAssessmentsRouteImport
       parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/sops/': {
+      id: '/_authenticated/sops/'
+      path: '/'
+      fullPath: '/sops/'
+      preLoaderRoute: typeof AuthenticatedSopsIndexRouteImport
+      parentRoute: typeof AuthenticatedSopsRoute
     }
     '/_authenticated/id-cards/': {
       id: '/_authenticated/id-cards/'
@@ -1779,6 +1827,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/shared/report/$token'
       preLoaderRoute: typeof SharedReportTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/sops/$id': {
+      id: '/_authenticated/sops/$id'
+      path: '/$id'
+      fullPath: '/sops/$id'
+      preLoaderRoute: typeof AuthenticatedSopsIdRouteImport
+      parentRoute: typeof AuthenticatedSopsRoute
     }
     '/_authenticated/purchases/vendors': {
       id: '/_authenticated/purchases/vendors'
@@ -2688,6 +2743,19 @@ const AuthenticatedDoctorCbtRouteWithChildren =
     AuthenticatedDoctorCbtRouteChildren,
   )
 
+interface AuthenticatedSopsRouteChildren {
+  AuthenticatedSopsIdRoute: typeof AuthenticatedSopsIdRoute
+  AuthenticatedSopsIndexRoute: typeof AuthenticatedSopsIndexRoute
+}
+
+const AuthenticatedSopsRouteChildren: AuthenticatedSopsRouteChildren = {
+  AuthenticatedSopsIdRoute: AuthenticatedSopsIdRoute,
+  AuthenticatedSopsIndexRoute: AuthenticatedSopsIndexRoute,
+}
+
+const AuthenticatedSopsRouteWithChildren =
+  AuthenticatedSopsRoute._addFileChildren(AuthenticatedSopsRouteChildren)
+
 interface AuthenticatedCapitalFacilityRouteChildren {
   AuthenticatedCapitalFacilityIdRoute: typeof AuthenticatedCapitalFacilityIdRoute
 }
@@ -2735,6 +2803,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedCommunicationRoute: typeof AuthenticatedCommunicationRoute
   AuthenticatedDoctorCbtRoute: typeof AuthenticatedDoctorCbtRouteWithChildren
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedSopsRoute: typeof AuthenticatedSopsRouteWithChildren
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedAccountsBankAccountsRoute: typeof AuthenticatedAccountsBankAccountsRoute
   AuthenticatedAccountsBankExpensesRoute: typeof AuthenticatedAccountsBankExpensesRoute
@@ -2816,6 +2885,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedCommunicationRoute: AuthenticatedCommunicationRoute,
   AuthenticatedDoctorCbtRoute: AuthenticatedDoctorCbtRouteWithChildren,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedSopsRoute: AuthenticatedSopsRouteWithChildren,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedAccountsBankAccountsRoute:
     AuthenticatedAccountsBankAccountsRoute,

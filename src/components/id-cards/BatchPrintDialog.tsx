@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Printer,
   Calendar as CalendarIcon,
   CreditCard,
   ChevronLeft,
@@ -12,11 +10,11 @@ import {
   RefreshCw,
   Eye,
   SlidersHorizontal,
-  ImageDown,
+  Download,
   ExternalLink,
+  Camera,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { Badge } from "@/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -24,17 +22,14 @@ import { MonthPicker } from "@/components/ui/month-picker";
 import { toast } from "sonner";
 import { IdCardPreview } from "./IdCardPreview";
 import { CardSideView } from "./CardSideView";
-import {
-  generateSingleCardPdf,
-  generateBatchImpositionPdf,
-  type CardRenderData,
-} from "../../lib/id-card-pdf";
+import { PhotoCaptureDialog } from "./PhotoCaptureDialog";
+import type { CardRenderData } from "../../lib/id-card-pdf";
 import {
   captureElementToPng,
-  captureElementToDataUrl,
   ensureElementImagesLoaded,
-  downloadPngBlob,
-  formatCardPngFilename,
+  downloadZipBlob,
+  sanitizeCardholderName,
+  createCardZipPackage,
 } from "../../lib/id-card-png";
 import type { IdCardTemplate } from "../../../server/db/schema-idcards";
 
@@ -55,11 +50,18 @@ export function BatchPrintDialog({
 }: BatchPrintDialogProps) {
   const queryClient = useQueryClient();
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
+  const [validFrom, setValidFrom] = useState<string>(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  });
   const [validUntil, setValidUntil] = useState<string>("");
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationProgress, setGenerationProgress] = useState<{ current: number; total: number } | null>(null);
   const [activePreviewIndex, setActivePreviewIndex] = useState(0);
   const [mobileTab, setMobileTab] = useState<"settings" | "preview">("settings");
   const [stagedCards, setStagedCards] = useState<CardRenderData[]>(selectedCards);
+  const [captureCard, setCaptureCard] = useState<CardRenderData | null>(null);
+  const [photoAdjustCard, setPhotoAdjustCard] = useState<CardRenderData | null>(null);
 
   useEffect(() => {
     setStagedCards(selectedCards);
@@ -81,18 +83,23 @@ export function BatchPrintDialog({
     templates.find((t) => t.isDefault) ||
     templates[0];
 
-  const currentPreviewCard = selectedCards[activePreviewIndex] || selectedCards[0];
+  const currentPreviewCard = stagedCards[activePreviewIndex] || stagedCards[0] || selectedCards[0];
+  const isLandscape = activeTemplate?.orientation === "landscape";
 
   // Helper to quickly set validity date presets in YYYY-MM
   const handleSetPresetYear = (years: number) => {
-    const d = new Date();
+    const base = validFrom ? new Date(`${validFrom}-01T00:00:00`) : new Date();
+    const d = isNaN(base.getTime()) ? new Date() : base;
+    if (!validFrom) {
+      setValidFrom(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    }
     d.setFullYear(d.getFullYear() + years);
     const mm = String(d.getMonth() + 1).padStart(2, "0");
     setValidUntil(`${d.getFullYear()}-${mm}`);
   };
 
-  // Issue & Print mutation
-  const handlePrint = async (mode: "cr80" | "a4") => {
+  // Generate Front & Back PNGs packaged into a ZIP named after staff/student
+  const handleGenerateZip = async () => {
     if (!activeTemplate) {
       toast.error("Please select a template");
       return;
@@ -104,32 +111,32 @@ export function BatchPrintDialog({
 
     try {
       setIsGenerating(true);
-      toast.loading("Generating print credentials and recording issuances...", { id: "print-gen" });
+      toast.loading("Issuing credentials and registering card issuance...", { id: "zip-gen" });
 
       // 1. Issue cards in backend to get serials and QR tokens
       const ids = selectedCards
         .map((c) => c.entityId || (c.code ? parseInt(c.code.replace(/\D/g, ""), 10) : 0))
         .filter((n) => n > 0);
 
-      // We call issue-batch with the resolved cards
       const issueRes = await fetch("/api/id-cards/issue-batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           entityType,
           templateId: activeTemplate.id,
+          issueDate: validFrom || undefined,
           validUntil: validUntil || undefined,
           ids,
         }),
       });
 
-      let verifiedCards: CardRenderData[] = [...selectedCards];
+      let verifiedCards: CardRenderData[] = stagedCards.length > 0 ? [...stagedCards] : [...selectedCards];
 
       if (issueRes.ok) {
         const result = await issueRes.json();
         if (result.data && Array.isArray(result.data)) {
           // Map backend serial numbers and QR tokens back onto render list
-          verifiedCards = selectedCards.map((sc, idx) => {
+          verifiedCards = verifiedCards.map((sc, idx) => {
             const issued = result.data[idx];
             if (issued) {
               return {
@@ -145,142 +152,101 @@ export function BatchPrintDialog({
         }
       }
 
-      // 2. Pre-render & rasterize each card to high-resolution PNG for embedding inside PDF
-      toast.loading("Rasterizing cards at 300+ DPI for pixel-perfect PDF...", { id: "print-gen" });
-      setStagedCards([...verifiedCards]);
-      // Allow DOM repaint and QR code generation
-      await new Promise((r) => setTimeout(r, 200));
+      const filesToZip: { filename: string; blob: Blob }[] = [];
 
+      // 2. Iterate each card and capture high-res Front and Back PNGs
       for (let idx = 0; idx < verifiedCards.length; idx++) {
-        if (verifiedCards.length > 1) {
-          toast.loading(`Rasterizing card ${idx + 1} of ${verifiedCards.length}...`, { id: "print-gen" });
+        const card = verifiedCards[idx];
+        setGenerationProgress({ current: idx + 1, total: verifiedCards.length });
+        toast.loading(
+          `Generating ID card ${idx + 1} of ${verifiedCards.length}: ${card.name}...`,
+          { id: "zip-gen" }
+        );
+
+        // Update staged capture card
+        setCaptureCard({
+          ...card,
+          issueDate: validFrom || card.issueDate,
+          validUntil: validUntil || card.validUntil,
+        });
+
+        // Allow DOM to repaint with new card data
+        await new Promise((resolve) => setTimeout(resolve, 150));
+
+        // Locate front and back elements inside staging container
+        const frontContainer = document.getElementById("batch-capture-front");
+        const backContainer = document.getElementById("batch-capture-back");
+
+        const frontEl = (frontContainer?.firstElementChild as HTMLElement) || frontContainer;
+        const backEl = (backContainer?.firstElementChild as HTMLElement) || backContainer;
+
+        if (!frontEl || !backEl) {
+          throw new Error("ID card staging elements not found for export");
         }
-        const frontEl = document.getElementById(`print-stage-front-${idx}`);
-        const backEl = document.getElementById(`print-stage-back-${idx}`);
 
-        if (frontEl) {
-          await ensureElementImagesLoaded(frontEl);
-          verifiedCards[idx].frontPngData = await captureElementToDataUrl(frontEl, 4);
-        }
-        if (backEl) {
-          await ensureElementImagesLoaded(backEl);
-          verifiedCards[idx].backPngData = await captureElementToDataUrl(backEl, 4);
-        }
-      }
+        await Promise.all([
+          ensureElementImagesLoaded(frontEl),
+          ensureElementImagesLoaded(backEl),
+        ]);
 
-      toast.loading("Assembling print-ready PDF...", { id: "print-gen" });
+        // Capture both sides at 4x scale (300+ DPI equivalent)
+        const [frontBlob, backBlob] = await Promise.all([
+          captureElementToPng(frontEl, 4),
+          captureElementToPng(backEl, 4),
+        ]);
 
-      // 3. Generate PDF based on mode (jsPDF embeds the high-res PNGs directly)
-      let pdfBlob: Blob;
-      let filename = "";
+        const cleanName = sanitizeCardholderName(card.name);
+        const codeSuffix = card.code ? `_${card.code.replace(/[^a-zA-Z0-9_-]/g, "_")}` : "";
 
-      if (mode === "cr80") {
         if (verifiedCards.length === 1) {
-          pdfBlob = await generateSingleCardPdf(verifiedCards[0], activeTemplate);
-          filename = `ID_CARD_${verifiedCards[0].code}.pdf`;
+          filesToZip.push({ filename: `${cleanName}_Front.png`, blob: frontBlob });
+          filesToZip.push({ filename: `${cleanName}_Back.png`, blob: backBlob });
         } else {
-          // Multi CR80 pages
-          pdfBlob = await generateBatchImpositionPdf(verifiedCards, activeTemplate);
-          filename = `BATCH_ID_CARDS_${entityType}_${verifiedCards.length}.pdf`;
+          filesToZip.push({
+            filename: `${cleanName}${codeSuffix}_Front.png`,
+            blob: frontBlob,
+          });
+          filesToZip.push({
+            filename: `${cleanName}${codeSuffix}_Back.png`,
+            blob: backBlob,
+          });
         }
-      } else {
-        // A4 Duplex Imposition
-        pdfBlob = await generateBatchImpositionPdf(verifiedCards, activeTemplate);
-        filename = `A4_DUPLEX_ID_SHEET_${entityType}_${verifiedCards.length}.pdf`;
       }
 
-      // 4. Trigger Download
-      const url = URL.createObjectURL(pdfBlob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      // 3. Compress into ZIP archive
+      toast.loading("Compressing Front and Back images into ZIP archive...", { id: "zip-gen" });
+      const zipBlob = await createCardZipPackage(filesToZip);
 
-      toast.success(
-        mode === "cr80"
-          ? "CR80 PVC Card PDF downloaded!"
-          : "A4 Duplex Imposition Sheet downloaded!",
-        { id: "print-gen" }
-      );
+      // Determine ZIP filename
+      let zipFilename: string;
+      if (verifiedCards.length === 1) {
+        const cleanName = sanitizeCardholderName(verifiedCards[0].name);
+        zipFilename = `${cleanName}_ID_Card.zip`;
+      } else {
+        const prefix = entityType === "student" ? "ACON_Students" : "Staff";
+        zipFilename = `${prefix}_ID_Cards_${verifiedCards.length}.zip`;
+      }
+
+      // 4. Trigger ZIP download
+      downloadZipBlob(zipBlob, zipFilename);
+      toast.success(`Generated ID Card ZIP (${zipFilename})`, { id: "zip-gen" });
 
       queryClient.invalidateQueries({ queryKey: ["id-card-issuances"] });
       onSuccess?.();
       onOpenChange(false);
     } catch (err: any) {
-      toast.error(err.message || "Failed to generate print document", { id: "print-gen" });
+      toast.error(err.message || "Failed to generate ID card ZIP", { id: "zip-gen" });
     } finally {
       setIsGenerating(false);
-    }
-  };
-
-  // Generate as PNG option
-  const handleGeneratePng = async () => {
-    if (!activeTemplate) {
-      toast.error("Please select a template");
-      return;
-    }
-    if (selectedCards.length === 0) {
-      toast.error("No cards selected");
-      return;
-    }
-
-    try {
-      setIsGenerating(true);
-      toast.loading("Generating high-resolution ID card PNG...", { id: "print-gen" });
-
-      // 1. Issue cards in backend to track issuance and update serials
-      const ids = selectedCards
-        .map((c) => c.entityId || (c.code ? parseInt(c.code.replace(/\D/g, ""), 10) : 0))
-        .filter((n) => n > 0);
-
-      await fetch("/api/id-cards/issue-batch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          entityType,
-          templateId: activeTemplate.id,
-          validUntil: validUntil || undefined,
-          ids,
-        }),
-      });
-
-      // 2. Locate the active card element in staging or preview
-      await new Promise((r) => setTimeout(r, 160));
-      const frontEl = document.getElementById(`print-stage-front-${activePreviewIndex}`);
-      if (frontEl) {
-        await ensureElementImagesLoaded(frontEl);
-        const blob = await captureElementToPng(frontEl, 4);
-        downloadPngBlob(blob, formatCardPngFilename(currentPreviewCard, "front"));
-        toast.success("ID Card PNG generated and downloaded!", { id: "print-gen" });
-      } else {
-        const previewContainer = document.getElementById("batch-preview-card-container");
-        const cardElem = previewContainer?.querySelector("[style*='width'][style*='height']") as HTMLElement;
-
-        if (cardElem) {
-          const blob = await captureElementToPng(cardElem, 4);
-          downloadPngBlob(blob, formatCardPngFilename(currentPreviewCard, "card"));
-          toast.success("ID Card PNG generated and downloaded!", { id: "print-gen" });
-        } else {
-          toast.info("Please use the 'Download PNG' button in the preview toolbar.", { id: "print-gen" });
-        }
-      }
-
-      queryClient.invalidateQueries({ queryKey: ["id-card-issuances"] });
-      onSuccess?.();
-      onOpenChange(false);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to generate PNG", { id: "print-gen" });
-    } finally {
-      setIsGenerating(false);
+      setCaptureCard(null);
+      setGenerationProgress(null);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[96vw] max-w-[calc(100vw-1rem)] sm:max-w-3xl md:max-w-4xl lg:max-w-5xl h-[92vh] sm:h-auto sm:max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-card text-card-foreground border border-border shadow-2xl rounded-2xl">
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="w-[96vw] max-w-[calc(100vw-1rem)] sm:max-w-3xl md:max-w-4xl lg:max-w-5xl h-[92vh] sm:h-auto sm:max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-card text-card-foreground border border-border shadow-2xl rounded-2xl">
         {/* Fixed Header */}
         <DialogHeader className="p-4 sm:px-6 sm:py-3.5 border-b border-border shrink-0 flex flex-row items-center justify-between gap-3 bg-muted/20">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -289,13 +255,13 @@ export function BatchPrintDialog({
             </div>
             <div className="min-w-0">
               <DialogTitle className="text-sm sm:text-base md:text-lg font-bold text-foreground truncate flex items-center gap-2">
-                <span>Print & Issue ID Cards</span>
+                <span>Generate ID Cards</span>
                 <Badge variant="secondary" className="text-[11px] px-2 py-0.5 rounded-full font-semibold">
                   {selectedCards.length} {selectedCards.length === 1 ? "Card" : "Cards"}
                 </Badge>
               </DialogTitle>
               <p className="text-[11px] sm:text-xs text-muted-foreground truncate hidden xs:block">
-                Configure layout, validity, and export high-resolution CR80 or A4 duplex print sheets
+                Configure validity, preview cards, and export high-resolution Front & Back print PNGs in a ZIP archive
               </p>
             </div>
           </div>
@@ -392,16 +358,19 @@ export function BatchPrintDialog({
                 </div>
               </div>
 
-              {/* Validity Date */}
+              {/* Validity Date Range */}
               <div className="space-y-2 p-3 bg-muted/20 rounded-xl border border-border">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                    <CalendarIcon className="w-3.5 h-3.5 text-primary" /> Validity / Expiry Date (Optional)
+                    <CalendarIcon className="w-3.5 h-3.5 text-primary" /> Validity Range (Backside)
                   </Label>
-                  {validUntil && (
+                  {(validFrom || validUntil) && (
                     <button
                       type="button"
-                      onClick={() => setValidUntil("")}
+                      onClick={() => {
+                        setValidFrom("");
+                        setValidUntil("");
+                      }}
                       className="text-[10px] text-muted-foreground hover:text-foreground underline cursor-pointer"
                     >
                       Clear
@@ -409,15 +378,32 @@ export function BatchPrintDialog({
                   )}
                 </div>
 
-                <MonthPicker
-                  value={validUntil}
-                  onChange={(val) => setValidUntil(val)}
-                  placeholder="Select month and year..."
-                  clearable={true}
-                  className="w-full h-8 text-xs bg-background"
-                  minYear={new Date().getFullYear() - 2}
-                  maxYear={new Date().getFullYear() + 10}
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-medium text-muted-foreground">Valid From</span>
+                    <MonthPicker
+                      value={validFrom}
+                      onChange={(val) => setValidFrom(val)}
+                      placeholder="Start month/year..."
+                      clearable={true}
+                      className="w-full h-8 text-xs bg-background"
+                      minYear={new Date().getFullYear() - 5}
+                      maxYear={new Date().getFullYear() + 5}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-medium text-muted-foreground">Valid Upto</span>
+                    <MonthPicker
+                      value={validUntil}
+                      onChange={(val) => setValidUntil(val)}
+                      placeholder="Expiry month/year..."
+                      clearable={true}
+                      className="w-full h-8 text-xs bg-background"
+                      minYear={new Date().getFullYear() - 2}
+                      maxYear={new Date().getFullYear() + 10}
+                    />
+                  </div>
+                </div>
 
                 {/* Quick Presets */}
                 <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
@@ -449,19 +435,20 @@ export function BatchPrintDialog({
               <div className="p-3 bg-muted/40 rounded-xl border border-border space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-xs text-foreground flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Print Security & Specifications
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Export Specifications
                   </span>
                   <Badge variant="outline" className="text-[10px] border-border">
-                    ISO 7810 CR80
+                    CR80 High-Res PNG
                   </Badge>
                 </div>
                 <ul className="text-[11px] text-muted-foreground space-y-1 list-disc list-inside">
-                  <li>300 DPI high-precision vector rendering with standard 2mm safety bleeds.</li>
+                  <li>300+ DPI equivalent high-precision PNG rendering (scale: 4x).</li>
+                  <li>Generates both Front and Back images matching exact designed card layout.</li>
+                  <li>Bundled inside a single ZIP archive named after the cardholder.</li>
                   <li>Tamper-evident anti-counterfeit QR code with live web verification link.</li>
-                  <li>Standard 1D Code128 barcode encoding employee / enrollment number.</li>
                   {selectedCards.length > 1 && (
                     <li className="text-primary font-medium">
-                      Batch queue: {selectedCards.length} cards ready to process.
+                      Batch queue: {selectedCards.length} cards will be packaged together.
                     </li>
                   )}
                 </ul>
@@ -551,13 +538,27 @@ export function BatchPrintDialog({
                   <IdCardPreview
                     card={{
                       ...currentPreviewCard,
+                      issueDate: validFrom || currentPreviewCard.issueDate,
                       validUntil: validUntil || currentPreviewCard.validUntil,
                     }}
                     config={activeTemplate.layoutConfig}
                     orientation={activeTemplate.orientation as "portrait" | "landscape"}
                   />
-                  <p className="text-[10.5px] text-muted-foreground text-center mt-3 max-w-xs">
-                    Flip to verify front and back vector artwork. Click print or generate PNG below.
+                  <div className="flex items-center gap-2 mt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPhotoAdjustCard(currentPreviewCard)}
+                      className="text-xs h-7.5 px-3 flex items-center gap-1.5 border-border bg-card hover:bg-muted/60"
+                      title="Adjust photo zoom, pan, and framing for this ID"
+                    >
+                      <Camera className="w-3.5 h-3.5 text-primary" />
+                      <span>Adjust Photo Zoom & Position</span>
+                    </Button>
+                  </div>
+                  <p className="text-[10.5px] text-muted-foreground text-center mt-2 max-w-xs">
+                    Flip to verify front and back artwork. Click Generate to download Front and Back PNGs in a ZIP.
                   </p>
                 </div>
               ) : (
@@ -581,100 +582,112 @@ export function BatchPrintDialog({
             Cancel
           </Button>
 
-          <div className="flex flex-col xs:flex-row items-center gap-2 w-full sm:w-auto">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleGeneratePng}
-              disabled={isGenerating || selectedCards.length === 0}
-              className="w-full xs:w-auto text-xs h-9 font-medium"
-              title="Generate high-resolution 300+ DPI PNG"
-            >
-              {isGenerating ? (
-                <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin text-primary" />
-              ) : (
-                <ImageDown className="w-3.5 h-3.5 mr-1.5 text-primary" />
-              )}
-              Generate as PNG
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => handlePrint("cr80")}
-              disabled={isGenerating || selectedCards.length === 0}
-              className="w-full xs:w-auto text-xs h-9 font-medium"
-            >
-              {isGenerating ? (
-                <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin text-primary" />
-              ) : (
-                <CreditCard className="w-3.5 h-3.5 mr-1.5 text-primary" />
-              )}
-              {selectedCards.length > 1
-                ? `CR80 PVC (${selectedCards.length} Cards)`
-                : "Direct CR80 PVC (Single)"}
-            </Button>
-
-            <Button
-              type="button"
-              onClick={() => handlePrint("a4")}
-              disabled={isGenerating || selectedCards.length === 0}
-              className="w-full xs:w-auto text-xs h-9 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
-            >
-              {isGenerating ? (
-                <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-              ) : (
-                <Printer className="w-3.5 h-3.5 mr-1.5" />
-              )}
-              {selectedCards.length > 1
-                ? `A4 Duplex Sheet (${selectedCards.length} Cards)`
-                : "A4 Duplex Sheet (Multi-Card)"}
-            </Button>
-          </div>
+          <Button
+            type="button"
+            onClick={handleGenerateZip}
+            disabled={isGenerating || selectedCards.length === 0}
+            className="w-full sm:w-auto text-xs h-9 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-xs flex items-center justify-center gap-1.5"
+          >
+            {isGenerating ? (
+              <>
+                <RefreshCw className="w-3.5 h-3.5 mr-1 animate-spin" />
+                {generationProgress
+                  ? `Generating (${generationProgress.current}/${generationProgress.total})...`
+                  : "Generating ZIP..."}
+              </>
+            ) : (
+              <>
+                <Download className="w-3.5 h-3.5 mr-1" />
+                {selectedCards.length > 1
+                  ? `Generate ${selectedCards.length} ID Cards (ZIP)`
+                  : "Generate ID Card (ZIP)"}
+              </>
+            )}
+          </Button>
         </DialogFooter>
       </DialogContent>
+    </Dialog>
 
-      {/* Offscreen rasterization staging container - rendered via Portal off-viewport (-99999px) strictly while active print generation is underway */}
-      {isGenerating && activeTemplate && typeof document !== "undefined" && createPortal(
+    {/* Offscreen Staging Elements for Ultra-High-Resolution Print Capture */}
+    {open && activeTemplate && (
+      <div
+        aria-hidden="true"
+        style={{
+          position: "fixed",
+          left: 0,
+          top: 0,
+          width: isLandscape ? "360px" : "230px",
+          height: isLandscape ? "228px" : "365px",
+          overflow: "hidden",
+          pointerEvents: "none",
+          opacity: 1,
+          zIndex: -99999,
+        }}
+      >
         <div
-          aria-hidden="true"
+          id="batch-capture-front"
           style={{
-            position: "fixed",
-            top: "-99999px",
-            left: "-99999px",
-            zIndex: -99999,
-            pointerEvents: "none",
-            width: "400px",
-            height: "600px",
+            width: isLandscape ? "360px" : "230px",
+            height: isLandscape ? "228px" : "365px",
             overflow: "hidden",
-            opacity: 1,
           }}
         >
-          {stagedCards.map((card, idx) => (
-            <div key={`stage-${card.id || card.code || idx}`}>
-              <div id={`print-stage-front-${idx}`}>
-                <CardSideView
-                  card={card}
-                  config={activeTemplate.layoutConfig}
-                  orientation={activeTemplate.orientation}
-                  side="front"
-                  forPrint={true}
-                />
-              </div>
-              <div id={`print-stage-back-${idx}`}>
-                <CardSideView
-                  card={card}
-                  config={activeTemplate.layoutConfig}
-                  orientation={activeTemplate.orientation}
-                  side="back"
-                  forPrint={true}
-                />
-              </div>
-            </div>
-          ))}
-        </div>,
-        document.body
-      )}
-    </Dialog>
+          <CardSideView
+            card={{
+              ...(captureCard || currentPreviewCard || selectedCards[0]),
+              issueDate: validFrom || (captureCard || currentPreviewCard || selectedCards[0])?.issueDate,
+              validUntil: validUntil || (captureCard || currentPreviewCard || selectedCards[0])?.validUntil,
+            }}
+            config={activeTemplate.layoutConfig}
+            orientation={(activeTemplate.orientation as "portrait" | "landscape") || "portrait"}
+            side="front"
+            forPrint={true}
+          />
+        </div>
+        <div
+          id="batch-capture-back"
+          style={{
+            width: isLandscape ? "360px" : "230px",
+            height: isLandscape ? "228px" : "365px",
+            overflow: "hidden",
+          }}
+        >
+          <CardSideView
+            card={{
+              ...(captureCard || currentPreviewCard || selectedCards[0]),
+              issueDate: validFrom || (captureCard || currentPreviewCard || selectedCards[0])?.issueDate,
+              validUntil: validUntil || (captureCard || currentPreviewCard || selectedCards[0])?.validUntil,
+            }}
+            config={activeTemplate.layoutConfig}
+            orientation={(activeTemplate.orientation as "portrait" | "landscape") || "portrait"}
+            side="back"
+            forPrint={true}
+          />
+        </div>
+      </div>
+    )}
+
+    {photoAdjustCard && (
+      <PhotoCaptureDialog
+        isOpen={!!photoAdjustCard}
+        onClose={() => setPhotoAdjustCard(null)}
+        entityType={photoAdjustCard.entityType === "student" ? "student" : "staff"}
+        entityId={photoAdjustCard.id || 0}
+        entityName={photoAdjustCard.name}
+        entityCode={photoAdjustCard.code}
+        currentPhotoUrl={photoAdjustCard.photoUrl}
+        onSuccess={(newPhotoUrl) => {
+          photoAdjustCard.photoUrl = newPhotoUrl;
+          setStagedCards((prev) =>
+            prev.map((c) =>
+              c.code === photoAdjustCard.code ? { ...c, photoUrl: newPhotoUrl } : c
+            )
+          );
+          queryClient.invalidateQueries({ queryKey: ["id-card-entities"] });
+          setPhotoAdjustCard(null);
+        }}
+      />
+    )}
+  </>
   );
 }

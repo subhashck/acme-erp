@@ -1837,7 +1837,7 @@ export const staffTransfers = sqliteTable("staff_transfers", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-export * from "./schema-idcards";
+export * from "./schema-idcards.ts";
 
 
 

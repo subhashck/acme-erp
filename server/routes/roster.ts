@@ -35,6 +35,7 @@ export const rosterRoutes = new Hono<AuthEnv>()
   // ── GET /hr/roster ───────────────────────────────────────────────────────────
   .get("/hr/roster", async (c) => {
     const departmentId = c.req.query("departmentId");
+    const departmentIds = c.req.query("departmentIds");
     let query = db
       .select({
         id: rosters.id,
@@ -55,8 +56,16 @@ export const rosterRoutes = new Hono<AuthEnv>()
       .innerJoin(shifts, eq(rosters.shiftId, shifts.id))
       .$dynamic();
 
-    if (departmentId) {
-      query = query.where(eq(rosters.departmentId, parseInt(departmentId)));
+    const deptIds = departmentIds
+      ? departmentIds.split(",").map(Number).filter(Boolean)
+      : departmentId
+      ? [parseInt(departmentId)]
+      : [];
+
+    if (deptIds.length === 1) {
+      query = query.where(eq(rosters.departmentId, deptIds[0]));
+    } else if (deptIds.length > 1) {
+      query = query.where(inArray(rosters.departmentId, deptIds));
     }
 
     const rows = await query.orderBy(desc(rosters.date)).execute();

@@ -91,7 +91,7 @@ idCardRoutes.get("/id-cards/templates", requireIdCardAccess, async (c) => {
 
 // Get single template
 idCardRoutes.get("/id-cards/templates/:id", requireIdCardAccess, async (c) => {
-  const id = parseInt(c.req.param("id"), 10);
+  const id = parseInt(c.req.param("id") || "", 10);
   if (isNaN(id)) return c.json({ error: "Invalid template ID" }, 400);
 
   const [template] = await db
@@ -155,7 +155,7 @@ const updateTemplateSchema = z.object({
 });
 
 idCardRoutes.put("/id-cards/templates/:id", requireAdmin, async (c) => {
-  const id = parseInt(c.req.param("id"), 10);
+  const id = parseInt(c.req.param("id") || "", 10);
   if (isNaN(id)) return c.json({ error: "Invalid template ID" }, 400);
 
   const data = await jsonBody(c, updateTemplateSchema);
@@ -196,7 +196,7 @@ idCardRoutes.put("/id-cards/templates/:id", requireAdmin, async (c) => {
 
 // Clone template
 idCardRoutes.post("/id-cards/templates/:id/duplicate", requireAdmin, async (c) => {
-  const id = parseInt(c.req.param("id"), 10);
+  const id = parseInt(c.req.param("id") || "", 10);
   if (isNaN(id)) return c.json({ error: "Invalid template ID" }, 400);
 
   const [source] = await db
@@ -300,6 +300,7 @@ const issueSingleSchema = z.object({
   entityType: z.enum(["staff", "student"]),
   id: z.number().int().positive(),
   templateId: z.number().int().positive().optional(),
+  issueDate: z.string().optional(),
   validUntil: z.string().optional(),
   photoUrl: z.string().optional(),
 });
@@ -402,7 +403,7 @@ idCardRoutes.post("/id-cards/issue-single", requireIdCardAccess, async (c) => {
   // 3. Issue Card & Store Snapshot
   const cardSerialNo = await generateCardSerialNo();
   const qrVerifyToken = generateSecureToken();
-  const issueDate = new Date().toISOString().split("T")[0];
+  const issueDate = data.issueDate?.trim() || new Date().toISOString().split("T")[0];
 
   const [issuance] = await db
     .insert(idCardIssuances)
@@ -441,6 +442,7 @@ const issueBatchSchema = z.object({
   batchId: z.number().int().positive().optional(),
   courseId: z.number().int().positive().optional(),
   templateId: z.number().int().positive().optional(),
+  issueDate: z.string().optional(),
   validUntil: z.string().optional(),
 });
 
@@ -500,7 +502,7 @@ idCardRoutes.post("/id-cards/issue-batch", requireIdCardAccess, async (c) => {
   }
 
   const results: any[] = [];
-  const issueDate = new Date().toISOString().split("T")[0];
+  const issueDate = data.issueDate?.trim() || new Date().toISOString().split("T")[0];
 
   for (const id of targetIds) {
     let name = "";
@@ -762,7 +764,7 @@ idCardRoutes.post("/id-cards/templates/:id/upload-background", requireIdCardAcce
 
 // Upload custom QR code image for template (e.g. College Location)
 idCardRoutes.post("/id-cards/templates/:id/upload-qr-code", requireIdCardAccess, async (c) => {
-  const templateId = parseInt(c.req.param("id"), 10);
+  const templateId = parseInt(c.req.param("id") || "", 10);
   if (isNaN(templateId)) return c.json({ error: "Invalid template ID" }, 400);
 
   const body = await c.req.parseBody();
@@ -840,14 +842,24 @@ idCardRoutes.get("/id-cards/entities/staff", requireIdCardAccess, async (c) => {
 
   const departmentId = c.req.query("departmentId");
   const search = c.req.query("search")?.trim();
+  const statusParam = c.req.query("status")?.trim().toLowerCase() || "active";
 
   let queryStr = `
-    SELECT s.staff_id, s.employee_code, s.name, s.role, s.photo_url,
+    SELECT s.staff_id, s.employee_code, s.name, s.role, s.phone, s.photo_url, s.status,
            d.id AS department_id, d.name AS department_name,
-           p.blood_group, p.emergency_contact_phone,
+           p.date_of_birth, p.blood_group, p.marital_status,
+           COALESCE(p.current_address, p.permanent_address) AS address,
+           p.emergency_contact_phone, p.emergency_contact_name,
+           p.family_members,
            (SELECT card_serial_no FROM "id_card_issuances" 
             WHERE staff_id = s.staff_id AND status = 'active' 
-            ORDER BY created_at DESC LIMIT 1) AS active_card_serial_no
+            ORDER BY created_at DESC LIMIT 1) AS active_card_serial_no,
+           (SELECT issue_date FROM "id_card_issuances" 
+            WHERE staff_id = s.staff_id AND status = 'active' 
+            ORDER BY created_at DESC LIMIT 1) AS active_card_issue_date,
+           (SELECT valid_until FROM "id_card_issuances" 
+            WHERE staff_id = s.staff_id AND status = 'active' 
+            ORDER BY created_at DESC LIMIT 1) AS active_card_valid_until
     FROM "staff" s
     LEFT JOIN "staff_departments" sd ON sd.staff_id = s.staff_id AND sd.staff_version = s.version
     LEFT JOIN "departments" d ON d.id = sd.department_id
@@ -855,6 +867,15 @@ idCardRoutes.get("/id-cards/entities/staff", requireIdCardAccess, async (c) => {
     WHERE s.active = true
   `;
   const params: any[] = [];
+
+  if (statusParam === "active") {
+    queryStr += ` AND LOWER(s.status) = 'active'`;
+  } else if (statusParam === "inactive" || statusParam === "non-active") {
+    queryStr += ` AND (LOWER(s.status) != 'active' OR s.status IS NULL)`;
+  } else if (statusParam !== "all") {
+    params.push(statusParam);
+    queryStr += ` AND LOWER(s.status) = $${params.length}`;
+  }
 
   if (departmentId) {
     params.push(parseInt(departmentId, 10));
@@ -868,7 +889,31 @@ idCardRoutes.get("/id-cards/entities/staff", requireIdCardAccess, async (c) => {
   queryStr += ` ORDER BY s.name ASC LIMIT 200`;
 
   const res = await pool.query(queryStr, params);
-  return c.json(res.rows);
+  const rows = res.rows.map((row: any) => {
+    let familyMembers: any[] = [];
+    if (typeof row.family_members === "string") {
+      try { familyMembers = JSON.parse(row.family_members); } catch {}
+    } else if (Array.isArray(row.family_members)) {
+      familyMembers = row.family_members;
+    }
+
+    const spouse = familyMembers.find((m: any) => /spouse|wife|husband/i.test(m.relationship || m.relation || ""));
+    const father = familyMembers.find((m: any) => /father/i.test(m.relationship || m.relation || ""));
+    const mother = familyMembers.find((m: any) => /mother/i.test(m.relationship || m.relation || ""));
+
+    const isMarried = /married/i.test(row.marital_status || "") || Boolean(spouse?.name);
+    const parentDetails = [father?.name, mother?.name].filter(Boolean).join(" & ") || father?.name || mother?.name || row.emergency_contact_name || null;
+
+    return {
+      ...row,
+      is_married: isMarried,
+      spouse_name: spouse?.name || null,
+      father_name: father?.name || null,
+      mother_name: mother?.name || null,
+      parent_details: parentDetails,
+    };
+  });
+  return c.json(rows);
 });
 
 // List students with filter for ID Card Generator

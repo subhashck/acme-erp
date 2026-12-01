@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Plus,
   Camera,
+  Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/ui/input";
@@ -54,6 +55,7 @@ function IdCardStudioPage() {
     isCollegeStaffOnly ? "student" : "staff"
   );
   const [departmentFilter, setDepartmentFilter] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("active");
   const [batchFilter, setBatchFilter] = useState<string>("");
   const [search, setSearch] = useState<string>("");
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -134,51 +136,14 @@ function IdCardStudioPage() {
     toast.info("Element positions reset to canonical coordinates");
   };
 
-  const handleDropBackground = async (file: File, side: "front" | "back") => {
-    if (!activeTemplate) return;
-    if (activeTemplate.targetType === "staff" && !canManageHospitalStaff) {
-      toast.error("Restricted: Hospital Staff ID templates can only be customized by HR and Admin.");
-      return;
-    }
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("side", side);
-
-      const res = await fetch(`/api/id-cards/templates/${activeTemplate.id}/upload-background`, {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to upload background template");
-
-      setDesignerConfig((prev) => {
-        const current = prev || activeTemplate.layoutConfig;
-        return {
-          ...current,
-          background: {
-            ...current.background,
-            useCustomBackground: true,
-            ...(side === "front" ? { frontImageUrl: data.imageUrl } : { backImageUrl: data.imageUrl }),
-          },
-        };
-      });
-
-      queryClient.invalidateQueries({ queryKey: ["id-card-templates"] });
-      toast.success(`${side === "front" ? "Front" : "Back"} background template uploaded!`);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to upload dropped image");
-    }
-  };
-
   // 2. Fetch Entity List for Issuance Hub
   const { data: entities = [], isLoading: isLoadingEntities, refetch: refetchEntities } = useQuery<any[]>({
-    queryKey: ["id-card-entities", entityType, departmentFilter, batchFilter, search],
+    queryKey: ["id-card-entities", entityType, departmentFilter, statusFilter, batchFilter, search],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search) params.append("search", search);
       if (entityType === "staff" && departmentFilter) params.append("departmentId", departmentFilter);
+      if (entityType === "staff" && statusFilter) params.append("status", statusFilter);
       if (entityType === "student" && batchFilter) params.append("batchId", batchFilter);
 
       const res = await fetch(`/api/id-cards/entities/${entityType === "staff" ? "staff" : "students"}?${params.toString()}`);
@@ -342,6 +307,7 @@ function IdCardStudioPage() {
     .filter((e) => selectedIds.has(entityType === "staff" ? e.staff_id : e.id))
     .map((e) => {
       if (entityType === "staff") {
+        const isMarried = e.is_married ?? (/married/i.test(e.marital_status || "") || Boolean(e.spouse_name));
         return {
           entityId: e.staff_id,
           cardSerialNo: e.active_card_serial_no || "IDC-PENDING",
@@ -349,9 +315,19 @@ function IdCardStudioPage() {
           code: e.employee_code,
           department: e.department_name || e.role,
           role: e.role,
-          bloodGroup: e.blood_group,
-          emergencyContact: e.emergency_contact_phone,
+          dob: e.date_of_birth,
+          address: e.address || "Palace Compound, Imphal East",
+          contactNo: e.phone || e.emergency_contact_phone || "+91 98765 43210",
+          bloodGroup: e.blood_group || "O+",
+          emergencyContact: e.phone || e.emergency_contact_phone,
+          maritalStatus: e.marital_status,
+          isMarried,
+          spouseName: e.spouse_name || null,
+          fatherName: e.father_name || null,
+          parentDetails: e.parent_details || e.father_name || e.emergency_contact_name || null,
           photoUrl: e.photo_url,
+          issueDate: e.active_card_issue_date || undefined,
+          validUntil: e.active_card_valid_until || undefined,
           entityType: "staff",
         };
       } else {
@@ -418,10 +394,18 @@ function IdCardStudioPage() {
         code: "EMP-00142",
         department: "Cardiology & Critical Care",
         role: "Senior Consultant",
-        bloodGroup: "O+",
+        dob: "15/08/1988",
+        address: "Palace Compound, Imphal East",
+        contactNo: "+91 98765 43210",
         emergencyContact: "+91 98765 43210",
-        issueDate: new Date().toISOString().split("T")[0],
-        validUntil: "2030-08-31",
+        bloodGroup: "O+",
+        maritalStatus: "Married",
+        isMarried: true,
+        spouseName: "Dr. Ananya Sharma",
+        fatherName: "Shri R. K. Sharma",
+        parentDetails: "Shri R. K. Sharma",
+        issueDate: activeTemplate?.layoutConfig?.validity?.validFrom || new Date().toISOString().split("T")[0],
+        validUntil: activeTemplate?.layoutConfig?.validity?.validUntil || "2030-08-31",
         qrVerifyToken: "sample-verify-token-demo",
         entityType: "staff",
       };
@@ -445,8 +429,8 @@ function IdCardStudioPage() {
               onClick={() => setBatchPrintOpen(true)}
               className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs"
             >
-              <Printer className="w-3.5 h-3.5 mr-1.5" />
-              Print Selected Cards ({selectedIds.size})
+              <Download className="w-3.5 h-3.5 mr-1.5" />
+              Generate Selected Cards ({selectedIds.size})
             </Button>
           )}
         </div>
@@ -463,7 +447,7 @@ function IdCardStudioPage() {
               : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Users className="w-3.5 h-3.5" /> Batch Issuance & Print Hub
+          <Users className="w-3.5 h-3.5" /> Batch Issuance & Generation Hub
         </button>
         <button
           type="button"
@@ -540,18 +524,30 @@ function IdCardStudioPage() {
               {/* Filters */}
               <div className="flex flex-wrap items-center gap-2">
                 {entityType === "staff" ? (
-                  <select
-                    value={departmentFilter}
-                    onChange={(e) => setDepartmentFilter(e.target.value)}
-                    className="h-8 text-xs rounded-md border border-input px-2.5 bg-background text-foreground"
-                  >
-                    <option value="">All Departments</option>
-                    {departments.map((d: any) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
+                  <>
+                    <select
+                      value={departmentFilter}
+                      onChange={(e) => setDepartmentFilter(e.target.value)}
+                      className="h-8 text-xs rounded-md border border-input px-2.5 bg-background text-foreground"
+                    >
+                      <option value="">All Departments</option>
+                      {departments.map((d: any) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      className="h-8 text-xs rounded-md border border-input px-2.5 bg-background text-foreground font-medium"
+                    >
+                      <option value="active">Active Only</option>
+                      <option value="all">All Employees (Active & Non-Active)</option>
+                      <option value="inactive">Non-Active Only (Resigned / Terminated)</option>
+                    </select>
+                  </>
                 ) : (
                   <select
                     value={batchFilter}
@@ -613,7 +609,7 @@ function IdCardStudioPage() {
                   onClick={() => setBatchPrintOpen(true)}
                   className="h-7 text-xs bg-primary hover:bg-primary/90 text-primary-foreground"
                 >
-                  <Printer className="w-3 h-3 mr-1" /> Print Selected Cards
+                  <Download className="w-3 h-3 mr-1" /> Generate Selected Cards
                 </Button>
               )}
             </div>
@@ -706,7 +702,7 @@ function IdCardStudioPage() {
                                 })
                               }
                               className="relative group cursor-pointer block w-9 h-11 rounded border border-border overflow-hidden bg-muted shadow-xs shrink-0 text-left transition hover:ring-2 hover:ring-primary/50"
-                              title="Click to take camera photo or upload from MinIO"
+                              title="Click to adjust photo zoom & position, or take/upload new photo"
                             >
                               {item.photo_url ? (
                                 <img
@@ -727,7 +723,17 @@ function IdCardStudioPage() {
                           </td>
 
                           <td className="p-3 font-semibold text-foreground">
-                            {item.name}
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span>{item.name}</span>
+                              {entityType === "staff" && item.status && item.status.toLowerCase() !== "active" && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[9.5px] px-1.5 py-0 h-4 border-amber-500/30 text-amber-700 dark:text-amber-400 bg-amber-500/10 font-medium"
+                                >
+                                  {item.status}
+                                </Badge>
+                              )}
+                            </div>
                           </td>
                           <td className="p-3 font-mono font-medium text-foreground">
                             {code}
@@ -776,7 +782,7 @@ function IdCardStudioPage() {
                                   setBatchPrintOpen(true);
                                 }}
                               >
-                                <Printer className="w-3 h-3 mr-1" /> Print Card
+                                <Download className="w-3 h-3 mr-1" /> Generate ID Card
                               </Button>
                             </div>
                           </td>
@@ -880,7 +886,6 @@ function IdCardStudioPage() {
                     orientation={activeTemplate.orientation as "portrait" | "landscape"}
                     isDesignerMode={canManageHospitalStaff || activeTemplate.targetType !== "staff"}
                     onPositionChange={handlePositionChange}
-                    onDropBackground={handleDropBackground}
                     onResetPositions={handleResetPositions}
                   />
                   <p className="text-[11px] text-muted-foreground text-center max-w-xs">

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import QRCode from "qrcode";
-import { QrCode as QrIcon, Move, ShieldCheck } from "lucide-react";
+import { QrCode as QrIcon, Move, ShieldCheck, Phone } from "lucide-react";
 import { BarcodeSvg } from "./BarcodeSvg";
 import type {
   IdCardLayoutConfig,
@@ -8,6 +8,7 @@ import type {
   IdCardElementPosition,
 } from "../../../server/db/schema-idcards";
 import type { CardRenderData } from "../../lib/id-card-pdf";
+import { formatValidityRange } from "../../lib/id-card-pdf";
 import { formatDateDdMonYyyy } from "../../utils/format";
 
 export interface CardSideViewProps {
@@ -172,9 +173,16 @@ export function CardSideView({
   const isAconStudent =
     card.entityType === "student" || config.theme?.cardVariant === "acon-official-student";
 
-  const isLandscape = isAconStudent ? false : orientation === "landscape";
-  const primaryColor = config.theme?.primaryColor || (isAconStudent ? "#2f3e83" : "#0284c7");
-  const secondaryColor = config.theme?.secondaryColor || (isAconStudent ? "#b8c8f5" : "#0f172a");
+  const isAcmeStaff =
+    orientation !== "landscape" &&
+    (config.theme?.cardVariant === "acme-official-staff" ||
+      (!isAconStudent && Boolean(config.background?.useCustomBackground || config.background?.frontImageUrl)));
+
+  const isLandscape = (isAconStudent || isAcmeStaff) ? false : orientation === "landscape";
+  const primaryColor = config.theme?.primaryColor || (isAconStudent ? "#2f3e83" : isAcmeStaff ? "#008751" : "#0284c7");
+  const secondaryColor = config.theme?.secondaryColor || (isAconStudent ? "#b8c8f5" : isAcmeStaff ? "#f39200" : "#0f172a");
+
+  const isTermsActive = config.termsEnabled !== undefined ? config.termsEnabled : (isAconStudent ? true : false);
 
   const isLocationQr = config.qrCode?.type === "location";
   const isBarcodeVertical =
@@ -206,7 +214,7 @@ export function CardSideView({
     QRCode.toDataURL(liveVerifyUrl, {
       margin: 0,
       width: 140,
-      color: { dark: isAconStudent ? "#ffffff" : "#0f172a", light: "#00000000" },
+      color: { dark: isAconStudent ? "#ffffff" : "#000000", light: "#00000000" },
     })
       .then(setVerifyQrDataUrl)
       .catch(() => {});
@@ -220,6 +228,108 @@ export function CardSideView({
   const batchValidity = card.validUntil
     ? formatDateDdMonYyyy(card.validUntil)
     : card.academicYear || card.department || "2024-2028";
+
+  const renderDraggableSignature = (opts: {
+    defaultY: number;
+    imgBaseH: number;
+    imgMaxW: number;
+    lineBaseW: number;
+    fontBase: number;
+    defaultLabel: string;
+    isWhiteTheme?: boolean;
+  }) => {
+    const scale = (config.signature?.scale ?? 100) / 100;
+    const sigImg = config.signature?.imageUrl || config.signature?.signatureImageUrl;
+    return (
+      <DraggableItem
+        id="signature"
+        defaultPos={{ x: 50, y: opts.defaultY }}
+        currentPos={config.positions?.signature}
+        isDesignerMode={isDesignerMode}
+        onPositionChange={onPositionChange}
+        label="Signatory"
+        isCentered={true}
+        cardRef={cardRef}
+        onSnapChange={setIsCenterSnapped}
+        className="text-center flex flex-col items-center"
+      >
+        <div className="flex flex-col items-center justify-center pointer-events-none">
+          {sigImg ? (
+            <img
+              src={sigImg}
+              alt="Signature"
+              style={{
+                height: `${Math.round(opts.imgBaseH * scale)}px`,
+                maxWidth: `${Math.round(opts.imgMaxW * scale)}px`,
+              }}
+              className={`object-contain drop-shadow-xs ${
+                opts.isWhiteTheme ? "-mb-0.5 filter invert brightness-0" : "-mb-1"
+              }`}
+            />
+          ) : (
+            config.signature?.showLine !== false && (
+              <div
+                style={{ width: `${Math.round(opts.lineBaseW * scale)}px` }}
+                className={`mb-0.5 ${
+                  opts.isWhiteTheme ? "border-b border-white/80" : "border-b-2 border-slate-400"
+                }`}
+              />
+            )
+          )}
+          <span
+            style={{
+              fontSize: `${(opts.fontBase * Math.max(0.75, Math.min(1.4, scale))).toFixed(1)}px`,
+            }}
+            className={
+              opts.isWhiteTheme
+                ? "font-serif font-medium text-white tracking-wide leading-none drop-shadow-xs"
+                : "font-semibold text-slate-800 tracking-wide leading-none"
+            }
+          >
+            {config.signature?.label || opts.defaultLabel}
+          </span>
+        </div>
+      </DraggableItem>
+    );
+  };
+
+  const renderDraggableHospitalContact = (targetSide: "front" | "back", isWhiteTheme = false) => {
+    const phone = (config.hospitalContact?.phone || "").trim();
+    if (!config.hospitalContact?.enabled || !phone) return null;
+    if ((config.hospitalContact?.side || "back") !== targetSide) return null;
+
+    const label = (config.hospitalContact?.label ?? "Hospital Contact").trim();
+    return (
+      <DraggableItem
+        id="hospitalContact"
+        defaultPos={{ x: 50, y: targetSide === "front" ? 83 : 91 }}
+        currentPos={config.positions?.hospitalContact}
+        isDesignerMode={isDesignerMode}
+        onPositionChange={onPositionChange}
+        label="Hospital Contact"
+        isCentered={true}
+        cardRef={cardRef}
+        onSnapChange={setIsCenterSnapped}
+        className="w-[92%] text-center flex justify-center"
+      >
+        <div
+          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[7.5px] leading-tight select-none ${
+            isWhiteTheme
+              ? "text-white drop-shadow-xs"
+              : "bg-white/95 text-slate-800 border border-slate-200/80 shadow-2xs"
+          }`}
+        >
+          <Phone className={`w-2.5 h-2.5 shrink-0 ${isWhiteTheme ? "text-white" : "text-[#008751]"}`} />
+          {label && (
+            <span className={`font-semibold ${isWhiteTheme ? "text-white/90" : "text-slate-600"}`}>
+              {label}:
+            </span>
+          )}
+          <span className="font-mono font-bold tracking-tight">{phone}</span>
+        </div>
+      </DraggableItem>
+    );
+  };
 
   return (
     <div
@@ -248,26 +358,39 @@ export function CardSideView({
               className="absolute inset-0 w-full h-full object-fill pointer-events-none"
             />
 
-            {/* 1. Circular Student Photograph (Draggable) */}
-            <DraggableItem
-              id="photo"
-              defaultPos={{ x: 50, y: 28 }}
-              currentPos={config.positions?.photo}
-              isDesignerMode={isDesignerMode}
-              onPositionChange={onPositionChange}
-              label="Photo"
-              isCentered={true}
-              cardRef={cardRef}
-              onSnapChange={setIsCenterSnapped}
-            >
-              <div className="w-[78px] h-[78px] rounded-full border-[3px] border-white shadow-md overflow-hidden bg-slate-100 flex items-center justify-center">
-                <img
-                  src={card.photoUrl || "/templates/generic-avatar.png"}
-                  alt={card.name}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </DraggableItem>
+            {/* 1. Circular Student Photograph (Static) */}
+            {(() => {
+              const photoY =
+                config.positions?.photo?.y != null && (config.positions.photo.y < 23.8 || config.positions.photo.y === 28)
+                  ? 24
+                  : (config.positions?.photo?.y ?? 24);
+              const photoX = config.positions?.photo?.x ?? 50;
+              return (
+                <div
+                  style={{
+                    position: "absolute",
+                    left: `${photoX}%`,
+                    top: `${photoY}%`,
+                    transform: "translate(-50%, 0)",
+                  }}
+                  className="pointer-events-none select-none z-20"
+                >
+                  <div className="w-27.5 h-27.5 rounded-full overflow-hidden flex items-center justify-center">
+                    <img
+                      src={card.photoUrl || "/templates/generic-avatar.png"}
+                      alt={card.name}
+                      className="w-full h-full object-cover"
+                      style={{
+                        transform: card.photoZoom ? `scale(${card.photoZoom})` : undefined,
+                        objectPosition: card.photoPosition
+                          ? `${card.photoPosition.x}% ${card.photoPosition.y}%`
+                          : undefined,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* 2. Student Full Name (Draggable) */}
             <DraggableItem
@@ -383,39 +506,190 @@ export function CardSideView({
             )}
 
             {/* 4. Authorized Signatory Designation & Signature (Draggable) */}
-            {config.signature?.enabled !== false && (
-              <DraggableItem
-                id="signature"
-                defaultPos={{ x: 50, y: 86 }}
-                currentPos={config.positions?.signature}
-                isDesignerMode={isDesignerMode}
-                onPositionChange={onPositionChange}
-                label="Signatory"
-                isCentered={true}
-                cardRef={cardRef}
-                onSnapChange={setIsCenterSnapped}
-                className="text-center flex flex-col items-center"
-              >
-                <div className="flex flex-col items-center justify-center pointer-events-none">
-                  {config.signature?.imageUrl ? (
+            {config.signature?.enabled !== false &&
+              (config.signature?.side || "front") === "front" &&
+              renderDraggableSignature({
+                defaultY: 86,
+                imgBaseH: 24,
+                imgMaxW: 100,
+                lineBaseW: 80,
+                fontBase: 8.5,
+                defaultLabel: "Principal Signature",
+                isWhiteTheme: true,
+              })}
+
+            {/* 5. Optional Hospital Contact No. (if placed on front) */}
+            {renderDraggableHospitalContact("front", true)}
+          </div>
+        ) : isAcmeStaff ? (
+          /* OFFICIAL ACME STAFF ID CARD FRONT */
+          <div className="relative w-full h-full overflow-hidden select-none">
+            {/* Background Image */}
+            <img
+              src={config.background?.frontImageUrl || "/templates/acme-staff-front.jpg"}
+              alt="Staff Card Front Background"
+              className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+            />
+
+            {/* 1. Photograph (Static) */}
+            {(() => {
+              const photoY = config.positions?.photo?.y ?? 19;
+              const photoX = config.positions?.photo?.x ?? 50;
+              const photoScale = (config.photo?.scale ?? 100) / 100;
+              const photoW = Math.round(96 * photoScale);
+              const photoH = Math.round(116 * photoScale);
+              return (
+                <div
+                  style={{
+                    position: "absolute",
+                    left: `${photoX}%`,
+                    top: `${photoY}%`,
+                    transform: "translate(-50%, 0)",
+                  }}
+                  className="pointer-events-none select-none z-20"
+                >
+                  <div
+                    className="rounded-lg overflow-hidden flex items-center justify-center border-2 border-[#f39200] shadow-xs"
+                    style={{
+                      width: `${photoW}px`,
+                      height: `${photoH}px`,
+                      borderColor: config.theme?.secondaryColor || "#f39200",
+                    }}
+                  >
                     <img
-                      src={config.signature.imageUrl}
-                      alt="Signature"
-                      className="h-6 object-contain mb-0.5 filter invert brightness-0"
+                      src={card.photoUrl || "/templates/generic-avatar.png"}
+                      alt={card.name}
+                      className="w-full h-full object-cover"
+                      style={{
+                        transform: card.photoZoom ? `scale(${card.photoZoom})` : undefined,
+                        objectPosition: card.photoPosition
+                          ? `${card.photoPosition.x}% ${card.photoPosition.y}%`
+                          : undefined,
+                      }}
                     />
-                  ) : (
-                    <div className="w-20 border-b border-white/80 mb-1" />
-                  )}
-                  <span className="text-[8.5px] font-serif font-medium text-white tracking-wide leading-tight drop-shadow-xs">
-                    {config.signature?.label || "Principal Signature"}
-                  </span>
+                  </div>
                 </div>
-              </DraggableItem>
-            )}
+              );
+            })()}
+
+            {/* 2. Staff Full Name */}
+            <DraggableItem
+              id="name"
+              defaultPos={{ x: 50, y: 52 }}
+              currentPos={config.positions?.name}
+              isDesignerMode={isDesignerMode}
+              onPositionChange={onPositionChange}
+              label="Full Name"
+              isCentered={true}
+              cardRef={cardRef}
+              onSnapChange={setIsCenterSnapped}
+              className="w-full px-2 text-center"
+            >
+              <span className="font-bold text-[12px] text-[#008751] uppercase tracking-wide leading-tight inline-block text-center drop-shadow-xs">
+                {card.name}
+              </span>
+            </DraggableItem>
+
+            {/* 3. Designation */}
+            <DraggableItem
+              id="role"
+              defaultPos={{ x: 50, y: 58.5 }}
+              currentPos={config.positions?.role}
+              isDesignerMode={isDesignerMode}
+              onPositionChange={onPositionChange}
+              label="Designation"
+              isCentered={true}
+              cardRef={cardRef}
+              onSnapChange={setIsCenterSnapped}
+              className="w-full px-2 text-center"
+            >
+              <span className="font-bold text-[10px] text-[#0f172a] leading-tight inline-block text-center">
+                {card.role || "Hospital Staff"}
+              </span>
+            </DraggableItem>
+
+            {/* 4. Emp ID */}
+            <DraggableItem
+              id="code"
+              defaultPos={{ x: 50, y: 65.5 }}
+              currentPos={config.positions?.code}
+              isDesignerMode={isDesignerMode}
+              onPositionChange={onPositionChange}
+              label="Emp ID"
+              isCentered={true}
+              cardRef={cardRef}
+              onSnapChange={setIsCenterSnapped}
+              className="w-full px-2 text-center"
+            >
+              <span className="font-mono font-bold text-[9.5px] text-[#008751] bg-[#008751]/10 px-2 py-0.5 rounded border border-[#008751]/20 inline-block text-center">
+                Emp ID : {card.code}
+              </span>
+            </DraggableItem>
+
+            {/* Optional QR Code (pure black QR, paired with Front Hospital Contact if enabled) */}
+            {config.barcode?.enabled && (() => {
+              const frontContactPhone =
+                config.hospitalContact?.enabled &&
+                (config.hospitalContact?.side || "back") === "front"
+                  ? (config.hospitalContact?.phone || "").trim()
+                  : "";
+              const frontContactLabel = (config.hospitalContact?.label ?? "Hospital Contact").trim();
+              return (
+                <DraggableItem
+                  id="barcode"
+                  defaultPos={{ x: 50, y: 78 }}
+                  currentPos={config.positions?.barcode}
+                  isDesignerMode={isDesignerMode}
+                  onPositionChange={onPositionChange}
+                  label={frontContactPhone ? "Verification QR & Contact" : "Verification QR"}
+                  isCentered={true}
+                  cardRef={cardRef}
+                  onSnapChange={setIsCenterSnapped}
+                >
+                  <div className="flex items-center justify-center gap-2 select-none">
+                    <div className={`${frontContactPhone ? "w-6.5 h-6.5" : "w-6 h-6"} shrink-0 flex items-center justify-center`}>
+                      {verifyQrDataUrl ? (
+                        <img src={verifyQrDataUrl} alt="Verify QR" className="w-full h-full object-contain" />
+                      ) : (
+                        <QrIcon className="w-5 h-5 text-black" />
+                      )}
+                    </div>
+                    {frontContactPhone && (
+                      <div className="flex flex-col text-left leading-tight border-l border-slate-300 pl-2">
+                        {frontContactLabel && (
+                          <span className="text-[6.5px] font-semibold text-slate-600 uppercase tracking-wide leading-none mb-0.5 whitespace-nowrap">
+                            {frontContactLabel}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1 text-[8px] font-mono font-bold text-slate-900 leading-none whitespace-nowrap">
+                          <Phone className="w-2.5 h-2.5 text-[#008751] shrink-0" />
+                          <span>{frontContactPhone}</span>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </DraggableItem>
+              );
+            })()}
+
+            {/* Optional Signature if placed on front */}
+            {config.signature?.enabled &&
+              (config.signature?.side || "front") === "front" &&
+              renderDraggableSignature({
+                defaultY: 88,
+                imgBaseH: 44,
+                imgMaxW: 130,
+                lineBaseW: 112,
+                fontBase: 9.5,
+                defaultLabel: "Authorised Signature",
+              })}
+
+            {/* Standalone Hospital Contact No. on front only when Front QR is off */}
+            {!config.barcode?.enabled && renderDraggableHospitalContact("front")}
           </div>
         ) : (
           /* STANDARD STAFF FRONT */
-          <div className="flex flex-col h-full justify-between">
+          <div className="relative flex flex-col h-full justify-between">
             {/* Header Banner */}
             <div
               style={{ backgroundColor: primaryColor }}
@@ -443,25 +717,30 @@ export function CardSideView({
             {/* Middle Content */}
             {isLandscape ? (
               <div className="flex items-center gap-3 p-3 flex-1 relative">
-                <DraggableItem
-                  id="photo"
-                  defaultPos={{ x: 6, y: 26 }}
-                  currentPos={config.positions?.photo}
-                  isDesignerMode={isDesignerMode}
-                  onPositionChange={onPositionChange}
-                  label="Photo"
-                  cardRef={cardRef}
-                >
-                  <div className="w-[72px] h-[92px] rounded-lg border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shrink-0">
-                    <img
-                      src={card.photoUrl || "/templates/generic-avatar.png"}
-                      alt={card.name}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                </DraggableItem>
+                {(() => {
+                  const photoY = config.positions?.photo?.y ?? 26;
+                  const photoX = config.positions?.photo?.x ?? 6;
+                  return (
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: `${photoX}%`,
+                        top: `${photoY}%`,
+                      }}
+                      className="pointer-events-none select-none z-20"
+                    >
+                      <div className="w-18 h-23 rounded-lg border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shrink-0">
+                        <img
+                          src={card.photoUrl || "/templates/generic-avatar.png"}
+                          alt={card.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
 
-                <div className="flex-1 min-w-0 space-y-1 text-[9px] pl-[82px]">
+                <div className="flex-1 min-w-0 space-y-1 text-[9px] pl-20.5">
                   <h3 className="font-bold text-xs text-slate-900 truncate leading-tight uppercase">
                     {card.name}
                   </h3>
@@ -510,35 +789,39 @@ export function CardSideView({
               </div>
             ) : (
               <div className="flex flex-col items-center p-3 text-center flex-1 justify-center relative">
-                <DraggableItem
-                  id="photo"
-                  defaultPos={{ x: 50, y: 24 }}
-                  currentPos={config.positions?.photo}
-                  isDesignerMode={isDesignerMode}
-                  onPositionChange={onPositionChange}
-                  label="Photo"
-                  isCentered={true}
-                  cardRef={cardRef}
-                  onSnapChange={setIsCenterSnapped}
-                >
-                  <div className="w-[84px] h-[106px] rounded-xl border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shadow-xs mb-2">
-                    <img
-                      src={card.photoUrl || "/templates/generic-avatar.png"}
-                      alt={card.name}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                </DraggableItem>
+                {(() => {
+                  const photoY = config.positions?.photo?.y ?? 24;
+                  const photoX = config.positions?.photo?.x ?? 50;
+                  return (
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: `${photoX}%`,
+                        top: `${photoY}%`,
+                        transform: "translate(-50%, 0)",
+                      }}
+                      className="pointer-events-none select-none z-20"
+                    >
+                      <div className="w-21 h-26.5 rounded-xl border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shadow-xs mb-2">
+                        <img
+                          src={card.photoUrl || "/templates/generic-avatar.png"}
+                          alt={card.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="mt-28 flex flex-col items-center">
-                  <h3 className="font-bold text-[11px] text-slate-900 leading-tight uppercase max-w-[190px] truncate">
+                  <h3 className="font-bold text-[11px] text-slate-900 leading-tight uppercase max-w-47.5 truncate">
                     {card.name}
                   </h3>
-                  <p className="text-primary font-bold text-[9px] mt-0.5 truncate max-w-[190px]">
+                  <p className="text-primary font-bold text-[9px] mt-0.5 truncate max-w-47.5">
                     {card.role || "Hospital Staff"}
                   </p>
                   {card.department && (
-                    <p className="text-slate-500 text-[8px] truncate max-w-[190px]">
+                    <p className="text-slate-500 text-[8px] truncate max-w-47.5">
                       {card.department}
                     </p>
                   )}
@@ -585,6 +868,9 @@ export function CardSideView({
               style={{ backgroundColor: primaryColor }}
               className="h-1.5 w-full shrink-0"
             />
+
+            {/* Optional Hospital Contact No. (if placed on front) */}
+            {renderDraggableHospitalContact("front")}
           </div>
         )
       ) : (
@@ -646,7 +932,7 @@ export function CardSideView({
                 <span className="text-[9.5px] font-bold text-[#212f60] mb-1 tracking-tight select-none">
                   {config.qrCode?.label || (isLocationQr ? "College Location" : "Scan to Verify Credential")}
                 </span>
-                <div className="w-[72px] h-[72px] bg-white rounded-lg p-1.5 shadow-sm flex items-center justify-center">
+                <div className="w-18 h-18 bg-white rounded-lg p-1.5 shadow-sm flex items-center justify-center">
                   {isLocationQr && config.qrCode?.imageUrl ? (
                     <img
                       src={config.qrCode.imageUrl}
@@ -715,56 +1001,196 @@ export function CardSideView({
             </DraggableItem>
 
             {/* 4. Terms & Instructions (Draggable) */}
-            <DraggableItem
-              id="terms"
-              defaultPos={{ x: 50, y: 64.5 }}
-              currentPos={config.positions?.terms}
-              isDesignerMode={isDesignerMode}
-              onPositionChange={onPositionChange}
-              label="Terms & Instructions"
-              isCentered={true}
-              cardRef={cardRef}
-              onSnapChange={setIsCenterSnapped}
-              className="w-[90%]"
-            >
-              <div className="bg-white/95 rounded-xl p-2.5 shadow-sm border border-slate-100/60 text-[#212f60] text-[6.8px] leading-[1.32] select-none text-left whitespace-pre-line space-y-0.5">
-                {(() => {
-                  const rawText = (config.termsText ??
-                    "INSTRUCTIONS : 1) This card must be worn to display when in the College premises 2) This card is not transferable 3) In case of loss of identity card the holder of this card must intimate the Registrar's office immediately 4) Any one who finds this card is requested to deposit it with the Registrar's office 5) This card must be returned at the time of collection of result at the end of the academic year."
-                  ).replace(/\\n/g, "\n");
+            {isTermsActive && (
+              <DraggableItem
+                id="terms"
+                defaultPos={{ x: 50, y: 64.5 }}
+                currentPos={config.positions?.terms}
+                isDesignerMode={isDesignerMode}
+                onPositionChange={onPositionChange}
+                label="Terms & Instructions"
+                isCentered={true}
+                cardRef={cardRef}
+                onSnapChange={setIsCenterSnapped}
+                className="w-[90%]"
+              >
+                <div className="bg-white/95 rounded-xl p-2.5 shadow-sm border border-slate-100/60 text-[#212f60] text-[6.8px] leading-[1.32] select-none text-left whitespace-pre-line space-y-0.5">
+                  {(() => {
+                    const rawText = (config.termsText ??
+                      "INSTRUCTIONS : 1) This card must be worn to display when in the College premises 2) This card is not transferable 3) In case of loss of identity card the holder of this card must intimate the Registrar's office immediately 4) Any one who finds this card is requested to deposit it with the Registrar's office 5) This card must be returned at the time of collection of result at the end of the academic year."
+                    ).replace(/\\n/g, "\n");
 
-                  const lines = rawText.split("\n");
-                  return lines.map((line, idx) => {
-                    const isFirst = idx === 0;
-                    if (isFirst && /^INSTRUCTIONS\s*:/i.test(line)) {
-                      const match = line.match(/^INSTRUCTIONS\s*:\s*/i);
-                      const prefix = match ? match[0] : "INSTRUCTIONS : ";
-                      const rest = line.slice(prefix.length);
+                    const lines = rawText.split("\n");
+                    return lines.map((line, idx) => {
+                      const isFirst = idx === 0;
+                      if (isFirst && /^INSTRUCTIONS\s*:/i.test(line)) {
+                        const match = line.match(/^INSTRUCTIONS\s*:\s*/i);
+                        const prefix = match ? match[0] : "INSTRUCTIONS : ";
+                        const rest = line.slice(prefix.length);
+                        return (
+                          <div key={idx} className="leading-snug">
+                            <span className="font-extrabold tracking-tight">{prefix}</span>
+                            <span className="font-normal">{rest}</span>
+                          </div>
+                        );
+                      }
                       return (
                         <div key={idx} className="leading-snug">
-                          <span className="font-extrabold tracking-tight">{prefix}</span>
-                          <span className="font-normal">{rest}</span>
+                          {line.trim() === "" ? "\u00A0" : line}
                         </div>
                       );
-                    }
-                    return (
+                    });
+                  })()}
+                  {config.returnAddress && (
+                    <div className="text-[6px] font-medium text-[#212f60]/80 mt-1 border-t border-slate-100/80 pt-0.5 whitespace-normal">
+                      Return: {config.returnAddress}
+                    </div>
+                  )}
+                </div>
+              </DraggableItem>
+            )}
+
+            {/* 5. Optional Signature if placed on back */}
+            {config.signature?.enabled !== false &&
+              config.signature?.side === "back" &&
+              renderDraggableSignature({
+                defaultY: 88,
+                imgBaseH: 24,
+                imgMaxW: 100,
+                lineBaseW: 80,
+                fontBase: 8.5,
+                defaultLabel: "Principal Signature",
+              })}
+
+            {/* 6. Optional Hospital Contact No. (if placed on back) */}
+            {renderDraggableHospitalContact("back")}
+          </div>
+        ) : isAcmeStaff ? (
+          /* OFFICIAL ACME STAFF ID CARD BACK */
+          <div className="relative w-full h-full overflow-hidden select-none">
+            {/* Background Image */}
+            <img
+              src={config.background?.backImageUrl || "/templates/acme-staff-back.jpg"}
+              alt="Staff Card Back Background"
+              className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+            />
+
+            {/* 1. Staff Details (Draggable) */}
+            <DraggableItem
+              id="backDetails"
+              defaultPos={{ x: 6, y: 13.5 }}
+              currentPos={config.positions?.backDetails}
+              isDesignerMode={isDesignerMode}
+              onPositionChange={onPositionChange}
+              label="Staff Details"
+              isCentered={false}
+              cardRef={cardRef}
+              className="w-[88%]"
+            >
+              {(() => {
+                const isMarried = card.isMarried ?? (/married/i.test(card.maritalStatus || "") || Boolean(card.spouseName));
+                const spouseOrParentLabel = isMarried ? "Spouse Name" : "Parent Details";
+                const spouseOrParentValue = isMarried
+                  ? (card.spouseName || "N/A")
+                  : (card.parentDetails || card.fatherName || card.motherName || card.emergencyContactName || "N/A");
+                const dobVal = formatDateDdMonYyyy(card.dob || card.dateOfBirth) || card.dob || "N/A";
+                const addressVal = card.address || "N/A";
+                const contactVal = card.contactNo || card.phone || card.emergencyContact || "N/A";
+                const bgVal = card.bloodGroup || "N/A";
+                const validityRangeText = formatValidityRange(card, config);
+
+                return (
+                  <div className="space-y-1 text-[8px] font-semibold text-[#0f172a]">
+                    <div className="grid grid-cols-[80px_8px_1fr] items-baseline">
+                      <span className="text-slate-600">Date of Birth</span>
+                      <span>:</span>
+                      <span>{dobVal}</span>
+                    </div>
+                    <div className="grid grid-cols-[80px_8px_1fr] items-baseline">
+                      <span className="text-slate-600">Address</span>
+                      <span>:</span>
+                      <span className="leading-tight text-[7.5px] line-clamp-3">{addressVal}</span>
+                    </div>
+                    <div className="grid grid-cols-[80px_8px_1fr] items-baseline">
+                      <span className="text-slate-600">Contact No.</span>
+                      <span>:</span>
+                      <span className="font-mono">{contactVal}</span>
+                    </div>
+                    <div className="grid grid-cols-[80px_8px_1fr] items-baseline">
+                      <span className="text-slate-600">Blood Group</span>
+                      <span>:</span>
+                      <span className="font-bold text-red-600">{bgVal}</span>
+                    </div>
+                    <div className="grid grid-cols-[80px_8px_1fr] items-baseline">
+                      <span className="text-slate-600">{spouseOrParentLabel}</span>
+                      <span>:</span>
+                      <span className="leading-tight">{spouseOrParentValue}</span>
+                    </div>
+                    {validityRangeText && (
+                      <div className="grid grid-cols-[80px_8px_1fr] items-baseline">
+                        <span className="text-slate-600">{config.validity?.label || "Validity"}</span>
+                        <span>:</span>
+                        <span className="font-mono text-[7.5px]">{validityRangeText}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </DraggableItem>
+
+            {/* 2. Terms / Instructions (Draggable) */}
+            {isTermsActive && (
+              <DraggableItem
+                id="terms"
+                defaultPos={{ x: 50, y: 34 }}
+                currentPos={config.positions?.terms}
+                isDesignerMode={isDesignerMode}
+                onPositionChange={onPositionChange}
+                label="Terms & Instructions"
+                isCentered={true}
+                cardRef={cardRef}
+                onSnapChange={setIsCenterSnapped}
+                className="w-[90%]"
+              >
+                <div className="bg-white/95 rounded-lg p-2 shadow-xs border border-slate-200/60 text-[#0f172a] text-[6.8px] leading-[1.32] select-none text-left whitespace-pre-line space-y-0.5">
+                  {(() => {
+                    const rawText = (config.termsText ??
+                      "1) This identity card is the property of ACME Fertility & HealthCare Centre.\n2) The card must be visibly worn at all times while on duty in the hospital.\n3) Loss of this card must be immediately reported to the HR Department.\n4) If found, please return to ACME HR Department, Palace Compound, Imphal East."
+                    ).replace(/\\n/g, "\n");
+                    const lines = rawText.split("\n");
+                    return lines.map((line, idx) => (
                       <div key={idx} className="leading-snug">
                         {line.trim() === "" ? "\u00A0" : line}
                       </div>
-                    );
-                  });
-                })()}
-                {config.returnAddress && (
-                  <div className="text-[6px] font-medium text-[#212f60]/80 mt-1 border-t border-slate-100/80 pt-0.5 whitespace-normal">
-                    Return: {config.returnAddress}
-                  </div>
-                )}
-              </div>
-            </DraggableItem>
+                    ));
+                  })()}
+                  {config.returnAddress && (
+                    <div className="text-[6px] font-medium text-slate-500 mt-1 border-t border-slate-100 pt-0.5 whitespace-normal">
+                      Return: {config.returnAddress}
+                    </div>
+                  )}
+                </div>
+              </DraggableItem>
+            )}
+
+            {/* 3. Optional Signature if placed on back */}
+            {config.signature?.enabled &&
+              config.signature?.side === "back" &&
+              renderDraggableSignature({
+                defaultY: 86,
+                imgBaseH: 44,
+                imgMaxW: 130,
+                lineBaseW: 112,
+                fontBase: 9.5,
+                defaultLabel: "Authorised Signature",
+              })}
+
+            {/* 4. Optional Hospital Contact No. (if placed on back) */}
+            {renderDraggableHospitalContact("back")}
           </div>
         ) : (
           /* STANDARD STAFF BACK */
-          <div className="flex flex-col h-full justify-between p-2.5">
+          <div className="relative flex flex-col h-full justify-between p-2.5">
             {/* Top Bar */}
             <div
               style={{ backgroundColor: secondaryColor }}
@@ -831,18 +1257,40 @@ export function CardSideView({
               </div>
 
               {/* Authorized Signatory Block */}
-              {config.signature?.enabled !== false && (
-                <div className="text-right flex flex-col items-end pb-0.5 max-w-[130px]">
-                  {config.signature?.imageUrl ? (
+              {config.signature?.enabled !== false &&
+                (config.signature?.side || "back") === "back" && (
+                <div
+                  style={{
+                    maxWidth: `${Math.round(150 * ((config.signature?.scale ?? 100) / 100))}px`,
+                  }}
+                  className="text-right flex flex-col items-end pb-0.5"
+                >
+                  {(config.signature?.imageUrl || config.signature?.signatureImageUrl) ? (
                     <img
-                      src={config.signature.imageUrl}
+                      src={config.signature.imageUrl || config.signature.signatureImageUrl}
                       alt="Signature"
-                      className="h-6 object-contain mb-0.5 max-w-[80px]"
+                      style={{
+                        height: `${Math.round(40 * ((config.signature?.scale ?? 100) / 100))}px`,
+                        maxWidth: `${Math.round(110 * ((config.signature?.scale ?? 100) / 100))}px`,
+                      }}
+                      className="object-contain -mb-0.5"
                     />
                   ) : (
-                    <div className="w-24 border-b border-slate-400 mb-1" />
+                    config.signature?.showLine !== false && (
+                      <div
+                        style={{
+                          width: `${Math.round(112 * ((config.signature?.scale ?? 100) / 100))}px`,
+                        }}
+                        className="border-b-2 border-slate-400 mb-0.5"
+                      />
+                    )
                   )}
-                  <span className="text-[7.5px] font-bold text-slate-800 leading-tight block">
+                  <span
+                    style={{
+                      fontSize: `${(8 * Math.max(0.75, Math.min(1.4, (config.signature?.scale ?? 100) / 100))).toFixed(1)}px`,
+                    }}
+                    className="font-bold text-slate-800 leading-none block"
+                  >
                     {config.signature?.label || "Authorized Signatory"}
                   </span>
                   <span className="text-[6.5px] text-slate-400 font-medium leading-tight block">
@@ -857,6 +1305,9 @@ export function CardSideView({
               style={{ backgroundColor: primaryColor }}
               className="-mx-2.5 -mb-2.5 h-1.5 w-[calc(100%+20px)] mt-1.5"
             />
+
+            {/* Optional Hospital Contact No. (if placed on back) */}
+            {renderDraggableHospitalContact("back")}
           </div>
         )
       )}

@@ -49,10 +49,14 @@ export async function setupIdCardsDb() {
     CREATE INDEX IF NOT EXISTS "idx_id_card_issuances_entity" ON "id_card_issuances" ("entity_type", "staff_id", "student_id");
     CREATE INDEX IF NOT EXISTS "idx_id_card_issuances_status" ON "id_card_issuances" ("status");
 
-    -- 3. Enhance staff and nursing_students with photo_url and blood_group column if not present
+    -- 3. Enhance staff and acon.students with photo_url and blood_group column if not present
     ALTER TABLE "staff" ADD COLUMN IF NOT EXISTS "photo_url" TEXT;
-    ALTER TABLE "nursing_students" ADD COLUMN IF NOT EXISTS "photo_url" TEXT;
-    ALTER TABLE "nursing_students" ADD COLUMN IF NOT EXISTS "blood_group" TEXT;
+    DO $$ BEGIN
+      ALTER TABLE "acon"."students" ADD COLUMN IF NOT EXISTS "photo_url" TEXT;
+      ALTER TABLE "acon"."students" ADD COLUMN IF NOT EXISTS "blood_group" TEXT;
+    EXCEPTION WHEN undefined_table THEN
+      NULL;
+    END $$;
   `;
 
   await pool.query(ddl);
@@ -77,8 +81,8 @@ export async function setupIdCardsDb() {
     },
     photo: {
       shape: "circle",
-      borderWidth: 4,
-      borderColor: "#ffffff",
+      borderWidth: 0,
+      borderColor: "transparent",
     },
     fields: [
       { key: "name", label: "Student Name", showLabel: false, isBold: true, side: "front" },
@@ -108,7 +112,7 @@ export async function setupIdCardsDb() {
       useCustomBackground: true,
     },
     positions: {
-      photo: { x: 50, y: 19.5 },
+      photo: { x: 50, y: 24 },
       name: { x: 50, y: 49.5 },
       details: { x: 13, y: 63 },
       barcode: { x: 4.5, y: 72 },
@@ -136,6 +140,77 @@ export async function setupIdCardsDb() {
          "name" = 'ACON Nursing Student ID (Official)' 
      WHERE "target_type" = 'student'`,
     [JSON.stringify(aconOfficialStudentConfig)]
+  );
+
+  const acmeOfficialStaffConfig = {
+    photo: {
+      shape: "rounded",
+      borderColor: "transparent",
+      borderWidth: 0,
+    },
+    theme: {
+      textColor: "#0f172a",
+      cardVariant: "acme-official-staff",
+      primaryColor: "#008751",
+      secondaryColor: "#f39200",
+      accentTextColor: "#ffffff",
+      backgroundColor: "#ffffff",
+    },
+    fields: [
+      { key: "name", side: "front", label: "Full Name", isBold: true, showLabel: false },
+      { key: "role", side: "front", label: "Designation", isBold: true, showLabel: false },
+      { key: "code", side: "front", label: "Emp ID", isBold: true, showLabel: true },
+      { key: "bloodGroup", side: "back", label: "Blood Group", isBold: true, showLabel: true },
+      { key: "emergencyContact", side: "back", label: "Emergency Contact", isBold: false, showLabel: true },
+      { key: "issueDate", side: "back", label: "Date of Issue", isBold: false, showLabel: true },
+      { key: "validUntil", side: "back", label: "Valid Upto", isBold: false, showLabel: true },
+    ],
+    header: {
+      showLogo: true,
+      institutionTitle: "ACME",
+      institutionSubtitle: "Fertility & HealthCare Centre",
+      unitTitle: "Enhancing Life",
+      affiliationText: "Hiyang Hiren Leirak, Palace Compound, Imphal East, Manipur-795005",
+      phones: ["0385-3500803"],
+    },
+    barcode: {
+      enabled: false,
+      type: "qr",
+      side: "front",
+      valueField: "verifyUrl",
+    },
+    signature: {
+      enabled: false,
+      label: "Authorised Signature",
+      side: "front",
+    },
+    positions: {
+      photo: { x: 50, y: 19 },
+      name: { x: 50, y: 53 },
+      role: { x: 50, y: 59.5 },
+      department: { x: 50, y: 62 },
+      code: { x: 50, y: 67.5 },
+      backDetails: { x: 6, y: 13.5 },
+      terms: { x: 50, y: 34 },
+    },
+    termsText:
+      "1) This identity card is the property of ACME Fertility & HealthCare Centre.\n2) The card must be visibly worn at all times while on duty in the hospital.\n3) Loss of this card must be immediately reported to the HR Department.\n4) If found, please return to ACME HR Department, Palace Compound, Imphal East.",
+    background: {
+      frontImageUrl: "/templates/acme-staff-front.jpg",
+      backImageUrl: "/templates/acme-staff-back.jpg",
+      useCustomBackground: true,
+    },
+    returnAddress: "Hiyang Hiren Leirak, Palace Compound, Imphal East, Manipur-795005",
+    emergencyPhone: "acme.fo@gmail.com",
+  };
+
+  // Always keep official ACME Staff template updated
+  await pool.query(
+    `UPDATE "id_card_templates" 
+     SET "layout_config" = $1, 
+         "name" = 'ACME Staff ID (Official)' 
+     WHERE "target_type" = 'staff' AND "orientation" = 'portrait' AND "is_default" = true`,
+    [JSON.stringify(acmeOfficialStaffConfig)]
   );
 
   // Check if default templates exist; if not, seed defaults

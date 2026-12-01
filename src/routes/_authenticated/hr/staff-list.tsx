@@ -58,13 +58,26 @@ function StaffListContent() {
     .filter((d) => currentStaff && (d.headStaffId === currentStaff.staffId || d.subheadStaffId === currentStaff.staffId))
     .map((d) => d.id);
 
-  const filteredHospitalStaff = canViewAllHospital
+  const accessibleHospitalStaff = canViewAllHospital
     ? staffData
     : staffData.filter((s) => {
         if (currentStaff && s.staffId === currentStaff.staffId) return true;
         if (s.departmentId && headOfDeptIds.includes(s.departmentId)) return true;
         return false;
       });
+
+  const [hospitalStatusFilter, setHospitalStatusFilter] = React.useState<"Active" | "ALL" | "Non-Active">("Active");
+
+  const activeHospitalCount = accessibleHospitalStaff.filter((s) => (s.status || "Active").toLowerCase() === "active").length;
+  const nonActiveHospitalCount = accessibleHospitalStaff.filter((s) => (s.status || "Active").toLowerCase() !== "active").length;
+  const totalHospitalCount = accessibleHospitalStaff.length;
+
+  const filteredHospitalStaff = accessibleHospitalStaff.filter((s) => {
+    const isAct = (s.status || "Active").toLowerCase() === "active";
+    if (hospitalStatusFilter === "Active") return isAct;
+    if (hospitalStatusFilter === "Non-Active") return !isAct;
+    return true; // "ALL"
+  });
 
   // -------------------------------------------------------------------------
   // 2. COLLEGE DATA QUERY (acon.staff)
@@ -96,7 +109,7 @@ function StaffListContent() {
     enabled: activeTenant === "college",
   });
 
-  const [collegeFacultyFilter, setCollegeFacultyFilter] = useState<"ALL" | "Teaching" | "Non-Teaching">("ALL");
+  const [collegeFacultyFilter, setCollegeFacultyFilter] = React.useState<"ALL" | "Teaching" | "Non-Teaching">("ALL");
 
   const collegeFacultyList = collegeFacultyData?.data || [];
 
@@ -414,6 +427,48 @@ function StaffListContent() {
                 Non-Teaching & Support ({nonTeachingCount})
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Hospital Mode Status Filter Pills */}
+        {activeTenant === "hospital" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setHospitalStatusFilter("Active")}
+              className={cn(
+                "px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer",
+                hospitalStatusFilter === "Active"
+                  ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                  : "bg-muted/40 text-muted-foreground border-border hover:bg-muted/80"
+              )}
+            >
+              Active Employees ({activeHospitalCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setHospitalStatusFilter("ALL")}
+              className={cn(
+                "px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer",
+                hospitalStatusFilter === "ALL"
+                  ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                  : "bg-muted/40 text-muted-foreground border-border hover:bg-muted/80"
+              )}
+            >
+              All Employees ({totalHospitalCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setHospitalStatusFilter("Non-Active")}
+              className={cn(
+                "px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer",
+                hospitalStatusFilter === "Non-Active"
+                  ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                  : "bg-muted/40 text-muted-foreground border-border hover:bg-muted/80"
+              )}
+            >
+              Non-Active / Exited ({nonActiveHospitalCount})
+            </button>
           </div>
         )}
 

@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import * as React from "react";
-import { Plus, Edit2, ChevronDown, ChevronUp, Users, CalendarDays, Download, Clock, Trash2, Calendar as CalendarIcon, Palmtree, ChevronLeft, ChevronRight, Check, X, Eye, EyeOff } from "lucide-react";
+import { Plus, Edit2, ChevronDown, ChevronUp, Users, CalendarDays, Download, Clock, Trash2, Calendar as CalendarIcon, Palmtree, ChevronLeft, ChevronRight, Check, X, Eye, EyeOff, Building2, Search } from "lucide-react";
 import { useForm, Controller } from "react-hook-form";
 import { z } from "zod";
 import { format, addDays, differenceInCalendarDays, parseISO } from "date-fns";
@@ -48,6 +48,7 @@ import { CollegeAcademicRoster } from "../../../components/hr/CollegeAcademicRos
 export const Route = createFileRoute("/_authenticated/hr/roster")({
   validateSearch: z.object({
     departmentId: z.number().optional(),
+    departmentIds: z.union([z.array(z.number()), z.string(), z.number()]).optional(),
     institution: z.enum(["hospital", "college"]).optional(),
   }),
   component: RosterRoute,
@@ -57,17 +58,23 @@ function RosterRoute() {
   const search = Route.useSearch();
   return (
     <HrTenantProvider initialTenant={search.institution}>
-      <RosterPage departmentId={search.departmentId} />
+      <RosterPage departmentId={search.departmentId} departmentIds={search.departmentIds} />
     </HrTenantProvider>
   );
 }
 
-function RosterPage({ departmentId }: { departmentId?: number }) {
+function RosterPage({
+  departmentId,
+  departmentIds,
+}: {
+  departmentId?: number;
+  departmentIds?: number[] | string | number;
+}) {
   const { activeTenant } = useHrTenant();
   if (activeTenant === "college") {
     return <CollegeAcademicRoster />;
   }
-  return <HospitalRoster departmentId={departmentId} />;
+  return <HospitalRoster departmentId={departmentId} departmentIds={departmentIds} />;
 }
 
 // ── Zod schema ───────────────────────────────────────────────────────────────
@@ -155,9 +162,29 @@ function DatePickerField({
 
 // ── Main component ───────────────────────────────────────────────────────────
 
-function HospitalRoster({ departmentId }: { departmentId?: number }) {
+function HospitalRoster({
+  departmentId,
+  departmentIds
+}: {
+  departmentId?: number;
+  departmentIds?: number[] | string | number;
+}) {
   const navigate = useNavigate();
   const { session } = Route.useRouteContext() as { session?: any };
+
+  const parsedInitialDeptIds = React.useMemo(() => {
+    if (departmentIds) {
+      if (Array.isArray(departmentIds)) return departmentIds.map(Number).filter(Boolean);
+      if (typeof departmentIds === "number") return [departmentIds];
+      if (typeof departmentIds === "string") return departmentIds.split(",").map(Number).filter(Boolean);
+    }
+    if (departmentId) return [departmentId];
+    return [];
+  }, [departmentId, departmentIds]);
+
+  const [selectedDeptIds, setSelectedDeptIds] = React.useState<number[]>(parsedInitialDeptIds);
+  const [deptSearchQuery, setDeptSearchQuery] = React.useState("");
+  const [isDeptDropdownOpen, setIsDeptDropdownOpen] = React.useState(false);
 
   const [showForm, setShowForm] = React.useState(false);
   const [showTable, setShowTable] = React.useState(false);
@@ -179,19 +206,30 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
   const touchStartX = React.useRef<number | null>(null);
   const touchStartY = React.useRef<number | null>(null);
 
+  const deptIdsParam = selectedDeptIds.slice().sort().join(",");
+
   const staffQuery = useRpcQuery<StaffRow[]>(["staff"], () => client.hr.staff.$get());
   const deptsQuery = useRpcQuery<DepartmentRow[]>(["masters-departments"], () => client.masters.departments.$get());
   const shiftsQuery = useRpcQuery<ShiftRow[]>(["masters-shifts"], () => client.masters.shifts.$get());
   const rostersQuery = useRpcQuery<RosterRow[]>(
-    ["rosters", departmentId],
-    () => client.hr.roster.$get(departmentId ? { query: { departmentId: departmentId.toString() } } : {})
+    ["rosters", deptIdsParam],
+    () => {
+      if (selectedDeptIds.length === 1) {
+        return client.hr.roster.$get({ query: { departmentId: selectedDeptIds[0].toString() } });
+      }
+      return client.hr.roster.$get(
+        selectedDeptIds.length > 0
+          ? { query: { departmentIds: deptIdsParam } }
+          : {}
+      );
+    }
   );
 
   const weeklyOffDaysQuery = useQuery({
-    queryKey: ["weeklyOffDays", departmentId],
+    queryKey: ["weeklyOffDays", deptIdsParam],
     queryFn: async () => {
-      const url = departmentId
-        ? `/api/hr/weekly-off-days?departmentId=${departmentId}`
+      const url = selectedDeptIds.length > 0
+        ? `/api/hr/weekly-off-days?departmentIds=${deptIdsParam}`
         : `/api/hr/weekly-off-days`;
       const res = await fetch(url);
       if (!res.ok) return [];
@@ -200,10 +238,10 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
   });
 
   const offDayRequestsQuery = useQuery({
-    queryKey: ["offDayRequests", "Approved", departmentId],
+    queryKey: ["offDayRequests", "Approved", deptIdsParam],
     queryFn: async () => {
-      const url = departmentId
-        ? `/api/hr/off-day-requests?status=Approved&departmentId=${departmentId}`
+      const url = selectedDeptIds.length > 0
+        ? `/api/hr/off-day-requests?status=Approved&departmentIds=${deptIdsParam}`
         : `/api/hr/off-day-requests?status=Approved`;
       const res = await fetch(url);
       if (!res.ok) return [];
@@ -232,11 +270,13 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
     const key = `${staffId}-${date}-${shiftId}`;
     if (pendingDrops.current.has(key)) return;
     pendingDrops.current.add(key);
+    const staffMember = (staffQuery.data ?? []).find((s) => s.staffId === staffId);
+    const targetDeptId = staffMember?.departmentId || selectedDeptIds[0];
     try {
       const res = await client.hr.roster.$post({
         json: {
           staffId,
-          departmentId: departmentId!,
+          departmentId: targetDeptId,
           shiftId,
           startDate: date,
           endDate: date,
@@ -296,11 +336,27 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
     ? allDepartments
     : allDepartments.filter((d: any) => currentStaff?.departmentId && d.id === currentStaff.departmentId);
 
-  const selectedDept = departments.find((d: any) => d.id === departmentId);
-  const isDeptHead = currentStaff && selectedDept && selectedDept.headStaffId === currentStaff.staffId;
-  const isSubHead = currentStaff && selectedDept && selectedDept.subheadStaffId === currentStaff.staffId;
-  const isClinicalDept = (selectedDept as any)?.isClinical === true;
-  const canAssign = isAdmin || isDeptHead || isSubHead || (isClinicalDept && isNursingSuper) || (!isClinicalDept && isHr);
+  const selectedDepartments = React.useMemo(() => {
+    return departments.filter((d: any) => selectedDeptIds.includes(d.id));
+  }, [departments, selectedDeptIds]);
+
+  const selectedDeptSummary = React.useMemo(() => {
+    if (selectedDepartments.length === 0) return "No departments selected";
+    if (selectedDepartments.length === departments.length && departments.length > 1) {
+      return "All Departments";
+    }
+    if (selectedDepartments.length <= 2) {
+      return selectedDepartments.map((d: any) => d.name).join(", ");
+    }
+    return `${selectedDepartments[0]?.name} + ${selectedDepartments.length - 1} more`;
+  }, [selectedDepartments, departments.length]);
+
+  const canAssign = isAdmin || selectedDepartments.some((dept: any) => {
+    const isHead = currentStaff && dept.headStaffId === currentStaff.staffId;
+    const isSub = currentStaff && dept.subheadStaffId === currentStaff.staffId;
+    const isClinical = (dept as any)?.isClinical === true;
+    return isHead || isSub || (isClinical && isNursingSuper) || (!isClinical && isHr);
+  });
 
   const rosters = rostersQuery.data ?? [];
   const shifts = shiftsQuery.data ?? [];
@@ -310,7 +366,7 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
   // Sync visible shift IDs from localStorage
   React.useEffect(() => {
     if (shifts.length === 0) return;
-    const storageKey = departmentId ? `roster_visible_shifts_${departmentId}` : `roster_visible_shifts`;
+    const storageKey = selectedDeptIds.length > 0 ? `roster_visible_shifts_${selectedDeptIds.slice().sort().join("_")}` : `roster_visible_shifts`;
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved) {
@@ -328,7 +384,7 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
     }
     // Default: all active shifts visible
     setVisibleShiftIds(shifts.filter((s) => s.active).map((s) => s.id));
-  }, [departmentId, shifts]);
+  }, [selectedDeptIds, shifts]);
 
   const toggleShiftVisibility = (shiftId: number) => {
     setVisibleShiftIds((prev) => {
@@ -340,7 +396,7 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
         return prev;
       }
       try {
-        const storageKey = departmentId ? `roster_visible_shifts_${departmentId}` : `roster_visible_shifts`;
+        const storageKey = selectedDeptIds.length > 0 ? `roster_visible_shifts_${selectedDeptIds.slice().sort().join("_")}` : `roster_visible_shifts`;
         localStorage.setItem(storageKey, JSON.stringify(next));
       } catch (e) {
         console.error("Failed to save shift preferences", e);
@@ -353,7 +409,7 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
     const allIds = shifts.filter((s) => s.active).map((s) => s.id);
     setVisibleShiftIds(allIds);
     try {
-      const storageKey = departmentId ? `roster_visible_shifts_${departmentId}` : `roster_visible_shifts`;
+      const storageKey = selectedDeptIds.length > 0 ? `roster_visible_shifts_${selectedDeptIds.slice().sort().join("_")}` : `roster_visible_shifts`;
       localStorage.setItem(storageKey, JSON.stringify(allIds));
     } catch (e) {}
   };
@@ -377,35 +433,95 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
     return [...list].sort(sortShiftsByStartTime);
   }, [shifts, visibleShiftIds]);
 
-
   // Auto-select department when data arrives
   React.useEffect(() => {
     if (departments.length > 0) {
-      if (!departmentId) {
-        navigate({ to: "/hr/roster", search: { departmentId: departments[0].id } });
-      } else if (!isHrOrAdmin && departments.every(d => d.id !== departmentId)) {
+      if (selectedDeptIds.length === 0) {
+        const defaultId = departments[0].id;
+        setSelectedDeptIds([defaultId]);
+        navigate({ to: "/hr/roster", search: { departmentIds: [defaultId] } });
+      } else if (!isHrOrAdmin) {
         // If a non-admin user tries to access a department they aren't allowed to, redirect them
-        navigate({ to: "/hr/roster", search: { departmentId: departments[0].id }, replace: true });
+        const validIds = selectedDeptIds.filter((id) => departments.some((d: any) => d.id === id));
+        if (validIds.length === 0) {
+          const defaultId = departments[0].id;
+          setSelectedDeptIds([defaultId]);
+          navigate({ to: "/hr/roster", search: { departmentIds: [defaultId] }, replace: true });
+        } else if (validIds.length !== selectedDeptIds.length) {
+          setSelectedDeptIds(validIds);
+          navigate({ to: "/hr/roster", search: { departmentIds: validIds }, replace: true });
+        }
       }
     }
-  }, [departments, departmentId, navigate, isHrOrAdmin]);
+  }, [departments, selectedDeptIds, navigate, isHrOrAdmin]);
+
+  const handleDepartmentToggle = (id: number) => {
+    setSelectedDeptIds((prev) => {
+      let next: number[];
+      if (prev.includes(id)) {
+        if (prev.length === 1) {
+          toast.info("At least one department must remain selected");
+          return prev;
+        }
+        next = prev.filter((dId) => dId !== id);
+      } else {
+        next = [...prev, id];
+      }
+      navigate({
+        to: "/hr/roster",
+        search: { departmentIds: next.length === 1 ? next[0] : next }
+      });
+      return next;
+    });
+    setSelectedStaffId(null);
+  };
+
+  const handleSelectAllDepartments = () => {
+    const allIds = departments.map((d: any) => d.id);
+    setSelectedDeptIds(allIds);
+    navigate({
+      to: "/hr/roster",
+      search: { departmentIds: allIds }
+    });
+    setSelectedStaffId(null);
+  };
+
+  const handleResetDepartments = () => {
+    if (departments.length === 0) return;
+    const firstId = [departments[0].id];
+    setSelectedDeptIds(firstId);
+    navigate({
+      to: "/hr/roster",
+      search: { departmentIds: firstId }
+    });
+    setSelectedStaffId(null);
+  };
+
+  const filteredDepartments = React.useMemo(() => {
+    if (!deptSearchQuery.trim()) return departments;
+    const q = deptSearchQuery.toLowerCase();
+    return departments.filter((d: any) => d.name.toLowerCase().includes(q));
+  }, [departments, deptSearchQuery]);
 
   // ── Form ──────────────────────────────────────────────────────────────────
 
   const form = useForm<z.input<typeof rosterSchema>, unknown, RosterInput>({
     resolver: zodResolver(rosterSchema),
     defaultValues: {
-      departmentId: departmentId || 0,
+      departmentId: selectedDeptIds[0] || 0,
       shiftId: 0,
       startDate: todayStr,
       endDate: isoDate(7)
     }
   });
 
-  // Keep departmentId in sync when URL param changes
+  // Keep departmentId in sync with selected departments
   React.useEffect(() => {
-    if (departmentId) form.setValue("departmentId", departmentId);
-  }, [departmentId]);
+    const curDept = form.getValues("departmentId");
+    if ((!curDept || !selectedDeptIds.includes(curDept)) && selectedDeptIds[0]) {
+      form.setValue("departmentId", selectedDeptIds[0]);
+    }
+  }, [selectedDeptIds]);
 
   const submit = form.handleSubmit(async (values) => {
     try {
@@ -419,7 +535,7 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
         const errData = await res.json().catch(() => null);
         throw new Error(errData?.error || `HTTP error ${res.status}`);
       }
-      form.reset({ departmentId: departmentId || 0, shiftId: 0, startDate: todayStr, endDate: isoDate(7), notes: "" });
+      form.reset({ departmentId: selectedDeptIds[0] || 0, shiftId: 0, startDate: todayStr, endDate: isoDate(7), notes: "" });
       setShowForm(false);
       setEditingId(null);
       queryClient.invalidateQueries({ queryKey: ["rosters"] });
@@ -433,7 +549,7 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
       exportMonth,
       rosters,
       shifts,
-      departmentName: selectedDept?.name,
+      departmentName: selectedDeptSummary,
       preparerName: session.data?.user.name
     });
   };
@@ -481,7 +597,7 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
     rosters: rosters.filter((r) => r.date === date)
   }));
 
-  const deptStaff = (staffQuery.data ?? []).filter((s) => s.departmentId === departmentId);
+  const deptStaff = (staffQuery.data ?? []).filter((s) => selectedDeptIds.includes(s.departmentId));
   const filteredDeptStaff = deptStaff.filter((s) => s.name.toLowerCase().includes(staffSearch.toLowerCase()));
   const selectedStaff = deptStaff.find((s) => s.staffId === selectedStaffId);
 
@@ -508,7 +624,13 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
     return map;
   }, [deptStaff]);
 
-  const staffOptions: [string, string][] = deptStaff.map((s) => [s.staffId.toString(), `${s.name} (${s.role})`] as [string, string]);
+  const staffOptions: [string, string][] = deptStaff.map((s) => {
+    const deptName = departments.find((d: any) => d.id === s.departmentId)?.name;
+    const label = selectedDeptIds.length > 1 && deptName
+      ? `${s.name} (${s.role || "Staff"} • ${deptName})`
+      : `${s.name} (${s.role || "Staff"})`;
+    return [s.staffId.toString(), label] as [string, string];
+  });
 
   const shiftOptions: [string, string][] = [
     // ["", "Select shift…"],
@@ -524,7 +646,7 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
       action={
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <HrTenantToggle />
-          {departmentId ? (
+          {selectedDeptIds.length > 0 ? (
             <div className="flex gap-2 items-center flex-wrap sm:flex-nowrap w-full sm:w-auto">
               {canAssign && (
                 <Button
@@ -532,7 +654,7 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
                   onClick={() => {
                     if (showForm) {
                       setEditingId(null);
-                      form.reset({ departmentId: departmentId || 0, shiftId: 0, startDate: todayStr, endDate: isoDate(7), notes: "" });
+                      form.reset({ departmentId: selectedDeptIds[0] || 0, shiftId: 0, startDate: todayStr, endDate: isoDate(7), notes: "" });
                     }
                     setShowForm((v) => !v);
                   }}
@@ -557,39 +679,173 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
         </div>
       }
     >
-      {/* ── Department Pills ── */}
-      <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none -mx-2 px-2 sm:mx-0 sm:px-0 sm:flex-wrap">
-        {departments.map((dept) => {
-          const active = departmentId === dept.id;
-          return (
-            <button
-              key={dept.id}
-              onClick={() => {
-                navigate({ to: "/hr/roster", search: { departmentId: dept.id } });
-                setShowForm(false);
-                setSelectedStaffId(null);
-              }}
-              className={`px-4 py-1.5 rounded-full border transition-all duration-155 outline-none cursor-pointer text-sm font-medium shrink-0 ${active
-                ? "bg-primary text-primary-foreground font-bold border-primary"
-                : "border-border bg-card text-muted-foreground hover:text-foreground"
-                }`}
-            >
-              {dept.name}
-            </button>
-          );
-        })}
+      {/* ── Multi-Select Department Dropdown Bar ── */}
+      <div className="flex flex-wrap items-center gap-2.5 p-2 sm:p-2.5 rounded-xl border border-border bg-card shadow-xs">
+        <div className="flex items-center gap-2">
+          <Popover open={isDeptDropdownOpen} onOpenChange={setIsDeptDropdownOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                role="combobox"
+                aria-expanded={isDeptDropdownOpen}
+                className="h-9 justify-between gap-2.5 border-border bg-background px-3 font-normal hover:bg-muted/50 min-w-[200px] max-w-[320px] shadow-xs cursor-pointer"
+              >
+                <div className="flex items-center gap-2 truncate">
+                  <Building2 size={16} className="text-primary shrink-0" />
+                  <span className="truncate text-xs sm:text-sm font-medium text-foreground">
+                    {selectedDeptSummary}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-primary/10 text-primary border border-primary/20">
+                    {selectedDeptIds.length}
+                  </span>
+                  <ChevronDown size={14} className="text-muted-foreground opacity-70" />
+                </div>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-[300px] sm:w-[350px] p-0 shadow-lg" align="start">
+              {/* Dropdown Header & Search */}
+              <div className="p-2 border-b border-border">
+                <div className="relative">
+                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={deptSearchQuery}
+                    onChange={(e) => setDeptSearchQuery(e.target.value)}
+                    placeholder="Search departments..."
+                    className="w-full pl-8 pr-7 py-1.5 text-xs rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                    autoFocus
+                  />
+                  {deptSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setDeptSearchQuery("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Quick Actions Bar */}
+              <div className="px-3 py-1.5 bg-muted/30 border-b border-border flex items-center justify-between text-xs text-muted-foreground">
+                <span className="font-medium text-[11px]">
+                  {selectedDeptIds.length} of {departments.length} selected
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSelectAllDepartments}
+                    className="text-primary hover:underline font-semibold text-[11px] cursor-pointer"
+                  >
+                    Select All
+                  </button>
+                  <span>•</span>
+                  <button
+                    type="button"
+                    onClick={handleResetDepartments}
+                    className="text-muted-foreground hover:text-foreground text-[11px] cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              {/* Multi-Select Checklist Items */}
+              <div className="max-h-60 overflow-y-auto p-1 space-y-0.5">
+                {filteredDepartments.map((dept: any) => {
+                  const isSelected = selectedDeptIds.includes(dept.id);
+                  const staffCount = (staffQuery.data ?? []).filter((s) => s.departmentId === dept.id).length;
+                  return (
+                    <div
+                      key={dept.id}
+                      onClick={() => handleDepartmentToggle(dept.id)}
+                      className={`flex items-center justify-between px-2.5 py-2 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                        isSelected
+                          ? "bg-primary/10 text-primary font-semibold"
+                          : "hover:bg-muted text-foreground"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0 mr-2">
+                        <div
+                          className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border transition-colors ${
+                            isSelected
+                              ? "bg-primary border-primary text-primary-foreground"
+                              : "border-muted-foreground/40 bg-background"
+                          }`}
+                        >
+                          {isSelected && <Check size={11} strokeWidth={3} />}
+                        </div>
+                        <span className="truncate">{dept.name}</span>
+                      </div>
+                      {staffCount > 0 && (
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${
+                          isSelected
+                            ? "bg-primary/20 text-primary font-bold"
+                            : "bg-muted text-muted-foreground"
+                        }`}>
+                          {staffCount} staff
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+                {filteredDepartments.length === 0 && (
+                  <div className="py-6 text-center text-xs text-muted-foreground">
+                    No departments match "{deptSearchQuery}"
+                  </div>
+                )}
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
+
+        {/* Active Selected Department Tags with quick remove */}
+        {selectedDeptIds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
+            {selectedDepartments.map((dept: any) => (
+              <span
+                key={dept.id}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 shrink-0"
+              >
+                <span className="truncate max-w-[130px] sm:max-w-[180px]">{dept.name}</span>
+                {selectedDeptIds.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleDepartmentToggle(dept.id)}
+                    className="hover:bg-primary/20 rounded-full p-0.5 text-primary transition-colors cursor-pointer"
+                    title={`Remove ${dept.name}`}
+                  >
+                    <X size={11} strokeWidth={2.5} />
+                  </button>
+                )}
+              </span>
+            ))}
+            {selectedDeptIds.length > 1 && (
+              <button
+                type="button"
+                onClick={handleResetDepartments}
+                className="text-[11px] text-muted-foreground hover:text-foreground underline px-1 cursor-pointer"
+              >
+                Clear extra
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      {!departmentId && (
+      {selectedDeptIds.length === 0 && (
         <Card>
           <CardContent className="py-10 px-6 text-center text-slate-500">
             <CalendarDays size={32} className="mx-auto mb-3 opacity-40" />
-            <p>Loading departments…</p>
+            <p>Please select at least one department to view the roster.</p>
           </CardContent>
         </Card>
       )}
 
-      {departmentId && (
+      {selectedDeptIds.length > 0 && (
         <div className="flex flex-col gap-6 mt-6">
           {/* ── Add Assignment Panel ── */}
           {showForm && (
@@ -597,18 +853,38 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <CalendarDays size={18} className="text-primary" />
-                  {editingId ? "Edit Assignment" : "New Assignment"} — {selectedDept?.name}
+                  {editingId ? "Edit Assignment" : "New Assignment"} — {selectedDeptSummary}
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <form onSubmit={submit} className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
-                  <input type="hidden" {...form.register("departmentId")} value={departmentId} />
+                  {selectedDepartments.length > 1 ? (
+                    <div>
+                      <Select
+                        label="Department"
+                        {...form.register("departmentId", { valueAsNumber: true })}
+                        options={selectedDepartments.map((d: any) => [d.id.toString(), d.name] as [string, string])}
+                        error={form.formState.errors.departmentId?.message}
+                      />
+                    </div>
+                  ) : (
+                    <input type="hidden" {...form.register("departmentId")} value={selectedDeptIds[0] || 0} />
+                  )}
 
                   <div>
                     <Autocomplete
                       label="Staff Member"
                       value={form.watch("staffId")?.toString() ?? ""}
-                      onChange={(val) => form.setValue("staffId", val ? Number(val) : 0, { shouldValidate: true })}
+                      onChange={(val) => {
+                        const sId = val ? Number(val) : 0;
+                        form.setValue("staffId", sId, { shouldValidate: true });
+                        if (sId) {
+                          const sObj = (staffQuery.data ?? []).find((s) => s.staffId === sId);
+                          if (sObj?.departmentId) {
+                            form.setValue("departmentId", sObj.departmentId, { shouldValidate: true });
+                          }
+                        }
+                      }}
                       options={staffOptions}
                       placeholder="Search staff by name or role…"
                       error={form.formState.errors.staffId?.message}
@@ -755,7 +1031,7 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
                     new Date(dailyDate + "T00:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })
                   ) : (
                     new Date(exportMonth + "-01T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" })
-                  )} — {selectedDept?.name}
+                  )} — {selectedDeptSummary}
                 </span>
                 {viewMode === "daily" && (
                   <div className="flex items-center gap-1.5 w-full sm:w-auto justify-between sm:justify-end">
@@ -1276,7 +1552,7 @@ function HospitalRoster({ departmentId }: { departmentId?: number }) {
               <CardContent className="p-0">
                 {rosters.length === 0 ? (
                   <p className="text-center text-slate-400 py-6 text-sm">
-                    No assignments yet for {selectedDept?.name}.
+                    No assignments yet for {selectedDeptSummary}.
                   </p>
                 ) : (
                   <>

@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AuthEnv } from "../auth.ts";
 import { db } from "../db/client.ts";
@@ -40,13 +40,21 @@ export const offDaysRoutes = new Hono<AuthEnv>()
   .get("/hr/weekly-off-days", async (c) => {
     const staffIdFilter = c.req.query("staffId");
     const departmentIdFilter = c.req.query("departmentId");
+    const departmentIdsFilter = c.req.query("departmentIds");
 
     const conditions: any[] = [];
     if (staffIdFilter) {
       conditions.push(eq(staffWeeklyOffDays.staffId, parseInt(staffIdFilter)));
     }
-    if (departmentIdFilter) {
-      conditions.push(eq(staffDepartments.departmentId, parseInt(departmentIdFilter)));
+    const deptIds = departmentIdsFilter
+      ? departmentIdsFilter.split(",").map(Number).filter(Boolean)
+      : departmentIdFilter
+      ? [parseInt(departmentIdFilter)]
+      : [];
+    if (deptIds.length === 1) {
+      conditions.push(eq(staffDepartments.departmentId, deptIds[0]));
+    } else if (deptIds.length > 1) {
+      conditions.push(inArray(staffDepartments.departmentId, deptIds));
     }
 
     const rows = await db
@@ -169,12 +177,22 @@ export const offDaysRoutes = new Hono<AuthEnv>()
     const statusFilter = c.req.query("status");
     const staffIdFilter = c.req.query("staffId");
     const departmentIdFilter = c.req.query("departmentId");
+    const departmentIdsFilter = c.req.query("departmentIds");
 
     const conditions: any[] = [];
 
     if (statusFilter) conditions.push(eq(staffOffDayRequests.status, statusFilter));
     if (staffIdFilter) conditions.push(eq(staffOffDayRequests.staffId, parseInt(staffIdFilter)));
-    if (departmentIdFilter) conditions.push(eq(staffDepartments.departmentId, parseInt(departmentIdFilter)));
+    const deptIds = departmentIdsFilter
+      ? departmentIdsFilter.split(",").map(Number).filter(Boolean)
+      : departmentIdFilter
+      ? [parseInt(departmentIdFilter)]
+      : [];
+    if (deptIds.length === 1) {
+      conditions.push(eq(staffDepartments.departmentId, deptIds[0]));
+    } else if (deptIds.length > 1) {
+      conditions.push(inArray(staffDepartments.departmentId, deptIds));
+    }
 
     const rows = await db
       .select({
