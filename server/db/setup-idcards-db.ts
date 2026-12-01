@@ -4,6 +4,9 @@ export async function setupIdCardsDb() {
   console.log("Setting up and verifying PostgreSQL 'id_card_templates' and 'id_card_issuances' tables...");
 
   const ddl = `
+    CREATE SCHEMA IF NOT EXISTS "public";
+    CREATE SCHEMA IF NOT EXISTS "acon";
+
     -- 1. Create id_card_templates table
     CREATE TABLE IF NOT EXISTS "id_card_templates" (
       "id" SERIAL PRIMARY KEY,
@@ -52,9 +55,11 @@ export async function setupIdCardsDb() {
     -- 3. Enhance staff and acon.students with photo_url and blood_group column if not present
     ALTER TABLE "staff" ADD COLUMN IF NOT EXISTS "photo_url" TEXT;
     DO $$ BEGIN
-      ALTER TABLE "acon"."students" ADD COLUMN IF NOT EXISTS "photo_url" TEXT;
-      ALTER TABLE "acon"."students" ADD COLUMN IF NOT EXISTS "blood_group" TEXT;
-    EXCEPTION WHEN undefined_table THEN
+      IF to_regclass('"acon"."students"') IS NOT NULL THEN
+        ALTER TABLE "acon"."students" ADD COLUMN IF NOT EXISTS "photo_url" TEXT;
+        ALTER TABLE "acon"."students" ADD COLUMN IF NOT EXISTS "blood_group" TEXT;
+      END IF;
+    EXCEPTION WHEN undefined_table OR invalid_schema_name THEN
       NULL;
     END $$;
   `;

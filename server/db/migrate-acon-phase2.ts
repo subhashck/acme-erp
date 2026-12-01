@@ -7,6 +7,9 @@ export async function migrateAconPhase2() {
   try {
     await client.query("BEGIN");
 
+    // Ensure target schema exists before migrating tables or running ALTERs
+    await client.query(`CREATE SCHEMA IF NOT EXISTS "acon";`);
+
     // =========================================================================
     // STEP 1: Consolidate Academic/Student Tables into acon schema
     // =========================================================================
@@ -76,8 +79,12 @@ export async function migrateAconPhase2() {
 
     // Add faculty_staff_id to acon.subjects if not present
     await client.query(`
-      ALTER TABLE "acon"."subjects" 
-      ADD COLUMN IF NOT EXISTS "faculty_staff_id" INTEGER REFERENCES "acon"."staff"("staff_id") ON DELETE SET NULL;
+      DO $$ BEGIN
+        IF to_regclass('"acon"."subjects"') IS NOT NULL THEN
+          ALTER TABLE "acon"."subjects"
+          ADD COLUMN IF NOT EXISTS "faculty_staff_id" INTEGER REFERENCES "acon"."staff"("staff_id") ON DELETE SET NULL;
+        END IF;
+      END $$;
     `);
     console.log("  acon.subjects faculty assignment column verified.");
 

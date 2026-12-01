@@ -589,8 +589,8 @@ export function IdCardPreview({
         <div
           className={
             isLandscape
-              ? "origin-center transform scale-[0.80] sm:scale-100 transition-transform my-[-20px] sm:my-0"
-              : "origin-center transform scale-[0.90] sm:scale-100 transition-transform my-[-15px] sm:my-0"
+              ? "origin-center transform scale-[0.80] sm:scale-100 transition-transform -my-5 sm:my-0"
+              : "origin-center transform scale-[0.90] sm:scale-100 transition-transform -my-3.75 sm:my-0"
           }
         >
           <div
@@ -632,7 +632,7 @@ export function IdCardPreview({
                         }}
                         className="pointer-events-none select-none z-20"
                       >
-                        <div className="w-[110px] h-[110px] rounded-full overflow-hidden flex items-center justify-center">
+                        <div className="w-27.5 h-27.5 rounded-full overflow-hidden flex items-center justify-center">
                           <img
                             src={card.photoUrl || "/templates/generic-avatar.png"}
                             alt={card.name}
@@ -986,7 +986,7 @@ export function IdCardPreview({
                             }}
                             className="pointer-events-none select-none z-20"
                           >
-                            <div className="w-[72px] h-[92px] rounded-lg border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shrink-0">
+                            <div className="w-18 h-23 rounded-lg border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shrink-0">
                               <img
                                 src={card.photoUrl || "/templates/generic-avatar.png"}
                                 alt={card.name}
@@ -997,7 +997,7 @@ export function IdCardPreview({
                         );
                       })()}
 
-                      <div className="flex-1 min-w-0 space-y-1 text-[9px] pl-[82px]">
+                      <div className="flex-1 min-w-0 space-y-1 text-[9px] pl-20.5">
                         <h3 className="font-bold text-xs text-slate-900 truncate leading-tight uppercase">
                           {card.name}
                         </h3>
@@ -1059,7 +1059,7 @@ export function IdCardPreview({
                             }}
                             className="pointer-events-none select-none z-20"
                           >
-                            <div className="w-[84px] h-[106px] rounded-xl border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shadow-xs mb-2">
+                            <div className="w-21 h-26.5 rounded-xl border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shadow-xs mb-2">
                               <img
                                 src={card.photoUrl || "/templates/generic-avatar.png"}
                                 alt={card.name}
@@ -1071,14 +1071,14 @@ export function IdCardPreview({
                       })()}
 
                       <div className="mt-28 flex flex-col items-center">
-                        <h3 className="font-bold text-[11px] text-slate-900 leading-tight uppercase max-w-[190px] truncate">
+                        <h3 className="font-bold text-[11px] text-slate-900 leading-tight uppercase max-w-47.5 truncate">
                           {card.name}
                         </h3>
-                        <p className="text-primary font-bold text-[9px] mt-0.5 truncate max-w-[190px]">
+                        <p className="text-primary font-bold text-[9px] mt-0.5 truncate max-w-47.5">
                           {card.role || "Hospital Staff"}
                         </p>
                         {card.department && (
-                          <p className="text-slate-500 text-[8px] truncate max-w-[190px]">
+                          <p className="text-slate-500 text-[8px] truncate max-w-47.5">
                             {card.department}
                           </p>
                         )}
@@ -1189,7 +1189,7 @@ export function IdCardPreview({
                       <span className="text-[9.5px] font-bold text-[#212f60] mb-1 tracking-tight select-none">
                         {config.qrCode?.label || (isLocationQr ? "College Location" : "Scan to Verify Credential")}
                       </span>
-                      <div className="w-[72px] h-[72px] bg-white rounded-lg p-1.5 shadow-sm flex items-center justify-center">
+                      <div className="w-18 h-18 bg-white rounded-lg p-1.5 shadow-sm flex items-center justify-center">
                         {isLocationQr && config.qrCode?.imageUrl ? (
                           <img
                             src={config.qrCode.imageUrl}

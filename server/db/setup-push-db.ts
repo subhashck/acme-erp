@@ -3,6 +3,7 @@ import { pool } from './client.ts';
 
 export async function setupPushDb() {
   await pool.query(`
+    CREATE SCHEMA IF NOT EXISTS "public";
     CREATE TABLE IF NOT EXISTS push_subscriptions (
       id SERIAL PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,

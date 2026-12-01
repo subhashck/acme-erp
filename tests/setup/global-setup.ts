@@ -145,7 +145,13 @@ export async function setup() {
       });
     }
   } else {
-    console.log("📦 No snapshot found. Pushing Drizzle schema to test database...");
+    console.log("📦 No snapshot found. Creating schemas and pushing Drizzle schema to test database...");
+    execSync("npx tsx server/db/setup-schemas.ts", {
+      cwd: rootDir,
+      stdio: "pipe",
+      timeout: 30_000,
+      env: { ...process.env, DATABASE_URL: dbUrl },
+    });
     execSync("npx drizzle-kit push --force", {
       cwd: rootDir,
       stdio: "pipe",

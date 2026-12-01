@@ -4,6 +4,12 @@ import { sql } from "drizzle-orm";
 export async function runStaffTransferMigration() {
   console.log("Running staff transfer table creation and ACON staff move...");
 
+  // Ensure schemas exist before referencing public / acon tables
+  await db.execute(sql`
+    CREATE SCHEMA IF NOT EXISTS "public";
+    CREATE SCHEMA IF NOT EXISTS "acon";
+  `);
+
   // 1. Create staff_transfers table
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS public.staff_transfers (

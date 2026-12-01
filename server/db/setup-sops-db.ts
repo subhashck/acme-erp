@@ -7,6 +7,8 @@ export async function setupSopsDb() {
   console.log("Setting up and verifying PostgreSQL SOP schema tables...");
 
   const ddl = `
+    CREATE SCHEMA IF NOT EXISTS "public";
+
     -- 1. Create sop_categories table
     CREATE TABLE IF NOT EXISTS "sop_categories" (
       "id" SERIAL PRIMARY KEY,

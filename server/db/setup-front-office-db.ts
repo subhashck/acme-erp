@@ -4,6 +4,8 @@ export async function createFrontOfficeSchemaAndTables() {
   console.log("Setting up and verifying PostgreSQL 'front_office' tables...");
 
   const ddl = `
+    CREATE SCHEMA IF NOT EXISTS "public";
+
     CREATE TABLE IF NOT EXISTS "front_office_shifts" (
       "id" SERIAL PRIMARY KEY,
       "name" TEXT NOT NULL,
