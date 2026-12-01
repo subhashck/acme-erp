@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { integer, pgTable as sqliteTable, text, boolean, timestamp, serial, varchar, primaryKey, foreignKey, unique, uniqueIndex, index, numeric, pgEnum, date, jsonb } from "drizzle-orm/pg-core";
+import { integer, pgTable as sqliteTable, pgSchema, text, boolean, timestamp, serial, varchar, primaryKey, foreignKey, unique, uniqueIndex, index, numeric, pgEnum, date, jsonb } from "drizzle-orm/pg-core";
 
 const timestamps = {
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -1225,10 +1225,12 @@ export const poPaymentsRelations = relations(poPayments, ({ one }) => ({
 }));
 
 // ===========================================================================
-// Nursing College Module Schemas (Phase 1 & Phase 2)
+// Nursing College Module Schemas (acon schema)
 // ===========================================================================
 
-export const nursingCourses = sqliteTable("nursing_courses", {
+const aconAcademicSchema = pgSchema("acon");
+
+export const nursingCourses = aconAcademicSchema.table("courses", {
   id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),
   name: text("name").notNull(),
@@ -1239,7 +1241,7 @@ export const nursingCourses = sqliteTable("nursing_courses", {
   ...timestamps
 });
 
-export const nursingBatches = sqliteTable("nursing_batches", {
+export const nursingBatches = aconAcademicSchema.table("batches", {
   id: serial("id").primaryKey(),
   courseId: integer("course_id").notNull().references(() => nursingCourses.id, { onDelete: "cascade" }),
   academicYear: text("academic_year").notNull(),
@@ -1251,7 +1253,7 @@ export const nursingBatches = sqliteTable("nursing_batches", {
   ...timestamps
 });
 
-export const nursingReferrers = sqliteTable("nursing_referrers", {
+export const nursingReferrers = aconAcademicSchema.table("referrers", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   phone: text("phone"),
@@ -1262,7 +1264,7 @@ export const nursingReferrers = sqliteTable("nursing_referrers", {
   ...timestamps
 });
 
-export const nursingApplicants = sqliteTable("nursing_applicants", {
+export const nursingApplicants = aconAcademicSchema.table("applicants", {
   id: serial("id").primaryKey(),
   applicationNo: text("application_no").notNull().unique(),
   batchId: integer("batch_id").references(() => nursingBatches.id, { onDelete: "set null" }),
@@ -1328,7 +1330,7 @@ export const nursingApplicants = sqliteTable("nursing_applicants", {
   ...timestamps
 });
 
-export const nursingStudents = sqliteTable("nursing_students", {
+export const nursingStudents = aconAcademicSchema.table("students", {
   id: serial("id").primaryKey(),
   applicantId: integer("applicant_id").references(() => nursingApplicants.id, { onDelete: "set null" }),
   batchId: integer("batch_id").notNull().references(() => nursingBatches.id),
@@ -1386,7 +1388,7 @@ export const nursingStudents = sqliteTable("nursing_students", {
   ...timestamps
 });
 
-export const nursingStudentDocuments = sqliteTable("nursing_student_documents", {
+export const nursingStudentDocuments = aconAcademicSchema.table("student_documents", {
   id: serial("id").primaryKey(),
   applicantId: integer("applicant_id").references(() => nursingApplicants.id, { onDelete: "cascade" }),
   studentId: integer("student_id").references(() => nursingStudents.id, { onDelete: "cascade" }),
@@ -1399,7 +1401,7 @@ export const nursingStudentDocuments = sqliteTable("nursing_student_documents", 
   ...timestamps
 });
 
-export const nursingFeeStructures = sqliteTable("nursing_fee_structures", {
+export const nursingFeeStructures = aconAcademicSchema.table("fee_structures", {
   id: serial("id").primaryKey(),
   courseId: integer("course_id").notNull().references(() => nursingCourses.id, { onDelete: "cascade" }),
   quotaCategory: text("quota_category").notNull().default("general"),
@@ -1424,7 +1426,7 @@ export const nursingFeeStructures = sqliteTable("nursing_fee_structures", {
   uniqueIndex("nursing_fee_structures_course_year_quota_idx").on(t.courseId, t.academicYear, t.quotaCategory),
 ]);
 
-export const nursingFeeTransactions = sqliteTable("nursing_fee_transactions", {
+export const nursingFeeTransactions = aconAcademicSchema.table("fee_transactions", {
   id: serial("id").primaryKey(),
   studentId: integer("student_id").references(() => nursingStudents.id, { onDelete: "cascade" }),
   applicantId: integer("applicant_id").references(() => nursingApplicants.id, { onDelete: "set null" }),
@@ -1442,7 +1444,7 @@ export const nursingFeeTransactions = sqliteTable("nursing_fee_transactions", {
   ...timestamps
 });
 
-export const nursingStudentFeeFrequencies = sqliteTable("nursing_student_fee_frequencies", {
+export const nursingStudentFeeFrequencies = aconAcademicSchema.table("student_fee_frequencies", {
   id: serial("id").primaryKey(),
   studentId: integer("student_id").notNull().references(() => nursingStudents.id, { onDelete: "cascade" }),
   academicYear: text("academic_year").notNull(), // e.g. "2025-2026"
@@ -1459,7 +1461,7 @@ export const nursingStudentFeeFrequencies = sqliteTable("nursing_student_fee_fre
   uniqueIndex("nursing_student_fee_frequencies_unique_idx").on(t.studentId, t.academicYear, t.componentName),
 ]);
 
-export const nursingAttendanceRecords = sqliteTable("nursing_attendance_records", {
+export const nursingAttendanceRecords = aconAcademicSchema.table("attendance_records", {
   id: serial("id").primaryKey(),
   studentId: integer("student_id").notNull().references(() => nursingStudents.id, { onDelete: "cascade" }),
   batchId: integer("batch_id").notNull().references(() => nursingBatches.id, { onDelete: "cascade" }),
@@ -1471,7 +1473,7 @@ export const nursingAttendanceRecords = sqliteTable("nursing_attendance_records"
   ...timestamps
 });
 
-export const nursingAuditLogs = sqliteTable("nursing_audit_logs", {
+export const nursingAuditLogs = aconAcademicSchema.table("audit_logs", {
   id: serial("id").primaryKey(),
   entity: text("entity").notNull(),
   entityId: text("entity_id").notNull(),
@@ -1481,7 +1483,7 @@ export const nursingAuditLogs = sqliteTable("nursing_audit_logs", {
   changedAt: timestamp("changed_at").notNull().defaultNow()
 });
 
-export const nursingSubjects = sqliteTable("nursing_subjects", {
+export const nursingSubjects = aconAcademicSchema.table("subjects", {
   id: serial("id").primaryKey(),
   courseId: integer("course_id").notNull().references(() => nursingCourses.id, { onDelete: "cascade" }),
   code: text("code").notNull().unique(),
@@ -1492,10 +1494,11 @@ export const nursingSubjects = sqliteTable("nursing_subjects", {
   practicalMaxMarks: integer("practical_max_marks").notNull().default(25),
   credits: integer("credits").notNull().default(0),
   active: boolean("active").notNull().default(true),
+  facultyStaffId: integer("faculty_staff_id"),
   ...timestamps
 });
 
-export const nursingAcademicSchedules = sqliteTable("nursing_academic_schedules", {
+export const nursingAcademicSchedules = aconAcademicSchema.table("academic_schedules", {
   id: serial("id").primaryKey(),
   batchId: integer("batch_id").notNull().references(() => nursingBatches.id, { onDelete: "cascade" }),
   academicYear: text("academic_year").notNull(),
@@ -1527,7 +1530,7 @@ export const nursingAcademicSchedulesRelations = relations(nursingAcademicSchedu
   batch: one(nursingBatches, { fields: [nursingAcademicSchedules.batchId], references: [nursingBatches.id] }),
 }));
 
-export const nursingReferrerPayments = sqliteTable("nursing_referrer_payments", {
+export const nursingReferrerPayments = aconAcademicSchema.table("referrer_payments", {
   id: serial("id").primaryKey(),
   referrerId: integer("referrer_id").notNull().references(() => nursingReferrers.id, { onDelete: "cascade" }),
   voucherNo: text("voucher_no").notNull().unique(),
@@ -1540,7 +1543,7 @@ export const nursingReferrerPayments = sqliteTable("nursing_referrer_payments", 
   ...timestamps
 });
 
-export const nursingReferrerPaymentAllocations = sqliteTable("nursing_referrer_payment_allocations", {
+export const nursingReferrerPaymentAllocations = aconAcademicSchema.table("referrer_payment_allocations", {
   id: serial("id").primaryKey(),
   paymentId: integer("payment_id").notNull().references(() => nursingReferrerPayments.id, { onDelete: "cascade" }),
   studentId: integer("student_id").references(() => nursingStudents.id, { onDelete: "set null" }),

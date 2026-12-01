@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, boolean, timestamp, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, boolean, timestamp, jsonb, uniqueIndex, index } from "drizzle-orm/pg-core";
 import { user } from "./schema";
 
 export interface IdCardTheme {
@@ -138,7 +138,9 @@ export const idCardTemplates = pgTable("id_card_templates", {
   createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+}, (table) => [
+  index("idx_id_card_templates_target").on(table.targetType),
+]);
 
 /**
  * id_card_issuances — tracks every issued card, verification token, and print count
@@ -173,6 +175,8 @@ export const idCardIssuances = pgTable("id_card_issuances", {
 }, (table) => [
   uniqueIndex("id_card_issuances_qr_token_idx").on(table.qrVerifyToken),
   uniqueIndex("id_card_issuances_serial_idx").on(table.cardSerialNo),
+  index("idx_id_card_issuances_entity").on(table.entityType, table.staffId, table.studentId),
+  index("idx_id_card_issuances_status").on(table.status),
 ]);
 
 export type IdCardTemplate = typeof idCardTemplates.$inferSelect;

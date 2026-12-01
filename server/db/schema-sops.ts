@@ -1,5 +1,5 @@
-import { pgTable, serial, integer, text, boolean, timestamp, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
-import { user, staff } from "./schema.ts";
+import { pgTable, serial, integer, text, boolean, timestamp, jsonb, index, unique } from "drizzle-orm/pg-core";
+import { user } from "./schema.ts";
 
 /**
  * sop_categories — master taxonomy for hospital SOPs and clinical policies
@@ -15,7 +15,9 @@ export const sopCategories = pgTable("sop_categories", {
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+}, (table) => [
+  index("idx_sop_categories_code").on(table.code),
+]);
 
 /**
  * sops — hospital Standard Operating Procedures and policy document repository
@@ -61,8 +63,10 @@ export const sops = pgTable(
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex("sops_number_idx").on(table.sopNumber),
-    uniqueIndex("sops_drive_file_idx").on(table.driveFileId),
+    index("idx_sops_category").on(table.categoryId, table.categoryName),
+    index("idx_sops_department").on(table.department),
+    index("idx_sops_status").on(table.status),
+    index("idx_sops_drive_id").on(table.driveFileId),
   ]
 );
 
@@ -84,7 +88,9 @@ export const sopAcknowledgements = pgTable(
     acknowledgedAt: timestamp("acknowledged_at").defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex("sop_ack_unique_idx").on(table.sopId, table.staffId, table.version),
+    unique("sop_ack_unique_per_version").on(table.sopId, table.staffId, table.version),
+    index("idx_sop_ack_staff").on(table.staffId),
+    index("idx_sop_ack_sop").on(table.sopId),
   ]
 );
 

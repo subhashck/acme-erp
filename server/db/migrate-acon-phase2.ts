@@ -77,7 +77,317 @@ export async function migrateAconPhase2() {
       }
     }
 
-    // Add faculty_staff_id to acon.subjects if not present
+    // Step 1b: Ensure all 15 ACON academic tables exist on fresh DBs where public.nursing_* was never created
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS "acon"."courses" (
+        "id" SERIAL PRIMARY KEY,
+        "code" TEXT NOT NULL UNIQUE,
+        "name" TEXT NOT NULL,
+        "duration_years" INTEGER NOT NULL DEFAULT 3,
+        "total_seats" INTEGER NOT NULL DEFAULT 60,
+        "regulatory_body" TEXT NOT NULL DEFAULT 'INC / State Council',
+        "active" BOOLEAN NOT NULL DEFAULT true,
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."batches" (
+        "id" SERIAL PRIMARY KEY,
+        "course_id" INTEGER NOT NULL REFERENCES "acon"."courses"("id") ON DELETE CASCADE,
+        "academic_year" TEXT NOT NULL,
+        "section" TEXT NOT NULL DEFAULT 'A',
+        "max_seats" INTEGER NOT NULL DEFAULT 60,
+        "start_date" TEXT,
+        "end_date" TEXT,
+        "active" BOOLEAN NOT NULL DEFAULT true,
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."referrers" (
+        "id" SERIAL PRIMARY KEY,
+        "name" TEXT NOT NULL,
+        "phone" TEXT,
+        "email" TEXT,
+        "address" TEXT,
+        "comments" TEXT,
+        "active" BOOLEAN NOT NULL DEFAULT true,
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."applicants" (
+        "id" SERIAL PRIMARY KEY,
+        "application_no" TEXT NOT NULL UNIQUE,
+        "batch_id" INTEGER REFERENCES "acon"."batches"("id") ON DELETE SET NULL,
+        "course_id" INTEGER NOT NULL REFERENCES "acon"."courses"("id"),
+        "academic_year" TEXT NOT NULL,
+        "name" TEXT NOT NULL,
+        "email" TEXT NOT NULL,
+        "phone" TEXT NOT NULL,
+        "aadhar_no" TEXT,
+        "gender" TEXT NOT NULL DEFAULT 'Female',
+        "dob" TEXT,
+        "blood_group" TEXT,
+        "address" TEXT,
+        "referrer_id" INTEGER REFERENCES "acon"."referrers"("id") ON DELETE SET NULL,
+        "referral_amount" TEXT,
+        "referral_comments" TEXT,
+        "father_deceased" BOOLEAN DEFAULT false,
+        "father_name" TEXT,
+        "father_phone" TEXT,
+        "father_aadhar_no" TEXT,
+        "father_occupation" TEXT,
+        "father_organization" TEXT,
+        "father_annual_income" NUMERIC(14, 2),
+        "mother_deceased" BOOLEAN DEFAULT false,
+        "mother_name" TEXT,
+        "mother_phone" TEXT,
+        "mother_aadhar_no" TEXT,
+        "mother_occupation" TEXT,
+        "mother_organization" TEXT,
+        "mother_annual_income" NUMERIC(14, 2),
+        "has_guardian" BOOLEAN DEFAULT false,
+        "guardian_name" TEXT,
+        "guardian_relation" TEXT,
+        "guardian_phone" TEXT,
+        "guardian_aadhar_no" TEXT,
+        "guardian_occupation" TEXT,
+        "guardian_organization" TEXT,
+        "guardian_annual_income" NUMERIC(14, 2),
+        "present_address" TEXT,
+        "present_district" TEXT,
+        "present_pincode" TEXT,
+        "present_state" TEXT,
+        "permanent_address" TEXT,
+        "permanent_district" TEXT,
+        "permanent_pincode" TEXT,
+        "permanent_state" TEXT,
+        "academic_history" JSONB,
+        "entrance_merit_score" NUMERIC(5, 2) NOT NULL DEFAULT 0,
+        "quota_category" TEXT NOT NULL DEFAULT 'general',
+        "status" TEXT NOT NULL DEFAULT 'pending',
+        "notes" TEXT,
+        "seat_booking_amount" NUMERIC(12, 2) DEFAULT 0,
+        "seat_booking_status" TEXT DEFAULT 'none',
+        "seat_booking_receipt_no" TEXT,
+        "seat_booking_date" TEXT,
+        "seat_booking_payment_mode" TEXT,
+        "seat_booking_notes" TEXT,
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."students" (
+        "id" SERIAL PRIMARY KEY,
+        "applicant_id" INTEGER REFERENCES "acon"."applicants"("id") ON DELETE SET NULL,
+        "batch_id" INTEGER NOT NULL REFERENCES "acon"."batches"("id"),
+        "enrollment_no" TEXT NOT NULL UNIQUE,
+        "name" TEXT NOT NULL,
+        "email" TEXT NOT NULL,
+        "phone" TEXT NOT NULL,
+        "aadhar_no" TEXT,
+        "gender" TEXT NOT NULL DEFAULT 'Female',
+        "dob" TEXT,
+        "blood_group" TEXT,
+        "address" TEXT,
+        "referrer_id" INTEGER REFERENCES "acon"."referrers"("id") ON DELETE SET NULL,
+        "referral_amount" TEXT,
+        "referral_comments" TEXT,
+        "father_deceased" BOOLEAN DEFAULT false,
+        "father_name" TEXT,
+        "father_phone" TEXT,
+        "father_aadhar_no" TEXT,
+        "father_occupation" TEXT,
+        "father_organization" TEXT,
+        "father_annual_income" NUMERIC(14, 2),
+        "mother_deceased" BOOLEAN DEFAULT false,
+        "mother_name" TEXT,
+        "mother_phone" TEXT,
+        "mother_aadhar_no" TEXT,
+        "mother_occupation" TEXT,
+        "mother_organization" TEXT,
+        "mother_annual_income" NUMERIC(14, 2),
+        "has_guardian" BOOLEAN DEFAULT false,
+        "guardian_name" TEXT,
+        "guardian_relation" TEXT,
+        "guardian_phone" TEXT,
+        "guardian_aadhar_no" TEXT,
+        "guardian_occupation" TEXT,
+        "guardian_organization" TEXT,
+        "guardian_annual_income" NUMERIC(14, 2),
+        "present_address" TEXT,
+        "present_district" TEXT,
+        "present_pincode" TEXT,
+        "present_state" TEXT,
+        "permanent_address" TEXT,
+        "permanent_district" TEXT,
+        "permanent_pincode" TEXT,
+        "permanent_state" TEXT,
+        "academic_history" JSONB,
+        "status" TEXT NOT NULL DEFAULT 'active',
+        "admission_date" TEXT,
+        "photo_url" TEXT,
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."student_documents" (
+        "id" SERIAL PRIMARY KEY,
+        "applicant_id" INTEGER REFERENCES "acon"."applicants"("id") ON DELETE CASCADE,
+        "student_id" INTEGER REFERENCES "acon"."students"("id") ON DELETE CASCADE,
+        "document_type" TEXT NOT NULL,
+        "title" TEXT NOT NULL,
+        "file_url" TEXT NOT NULL,
+        "verification_status" TEXT NOT NULL DEFAULT 'pending',
+        "verified_by" TEXT REFERENCES "public"."user"("id"),
+        "verified_at" TIMESTAMP,
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."fee_structures" (
+        "id" SERIAL PRIMARY KEY,
+        "course_id" INTEGER NOT NULL REFERENCES "acon"."courses"("id") ON DELETE CASCADE,
+        "quota_category" TEXT NOT NULL DEFAULT 'general',
+        "academic_year" TEXT NOT NULL,
+        "fee_type" TEXT NOT NULL DEFAULT 'Tuition & Composite Fee',
+        "payment_frequency" TEXT NOT NULL DEFAULT 'yearly',
+        "one_time_rebate_percent" NUMERIC(5, 2) NOT NULL DEFAULT 0,
+        "tuition_fee" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "admission_fee" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "security_deposit" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "uniform_fee" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "hostel_fee" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "hostel_mess_monthly_fee" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "exam_fee" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "misc_fee" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "rebates_config" TEXT,
+        "surcharges_config" TEXT,
+        "components_config" TEXT,
+        "total_amount" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS "nursing_fee_structures_course_year_quota_idx"
+        ON "acon"."fee_structures" ("course_id", "academic_year", "quota_category");
+
+      CREATE TABLE IF NOT EXISTS "acon"."fee_transactions" (
+        "id" SERIAL PRIMARY KEY,
+        "student_id" INTEGER REFERENCES "acon"."students"("id") ON DELETE CASCADE,
+        "applicant_id" INTEGER REFERENCES "acon"."applicants"("id") ON DELETE SET NULL,
+        "fee_structure_id" INTEGER REFERENCES "acon"."fee_structures"("id"),
+        "invoice_no" TEXT NOT NULL,
+        "receipt_number" TEXT NOT NULL UNIQUE,
+        "fee_type" TEXT,
+        "payment_frequency" TEXT,
+        "amount" NUMERIC(12, 0) NOT NULL DEFAULT 0,
+        "payment_mode" TEXT NOT NULL DEFAULT 'cash',
+        "payment_date" TEXT NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'paid',
+        "remarks" JSONB,
+        "collected_by" TEXT REFERENCES "public"."user"("id"),
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."student_fee_frequencies" (
+        "id" SERIAL PRIMARY KEY,
+        "student_id" INTEGER NOT NULL REFERENCES "acon"."students"("id") ON DELETE CASCADE,
+        "academic_year" TEXT NOT NULL,
+        "component_id" TEXT,
+        "component_name" TEXT NOT NULL,
+        "frequency_key" TEXT NOT NULL,
+        "frequency_label" TEXT,
+        "installment_count" INTEGER NOT NULL DEFAULT 1,
+        "base_amount" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "installment_amount" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "locked_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS "nursing_student_fee_frequencies_unique_idx"
+        ON "acon"."student_fee_frequencies" ("student_id", "academic_year", "component_name");
+
+      CREATE TABLE IF NOT EXISTS "acon"."attendance_records" (
+        "id" SERIAL PRIMARY KEY,
+        "student_id" INTEGER NOT NULL REFERENCES "acon"."students"("id") ON DELETE CASCADE,
+        "batch_id" INTEGER NOT NULL REFERENCES "acon"."batches"("id") ON DELETE CASCADE,
+        "session_date" DATE NOT NULL,
+        "subject_name" TEXT,
+        "session_type" TEXT NOT NULL DEFAULT 'theory',
+        "status" TEXT NOT NULL DEFAULT 'present',
+        "marked_by" TEXT REFERENCES "public"."user"("id"),
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."audit_logs" (
+        "id" SERIAL PRIMARY KEY,
+        "entity" TEXT NOT NULL,
+        "entity_id" TEXT NOT NULL,
+        "action" TEXT NOT NULL,
+        "changed_by" TEXT REFERENCES "public"."user"("id"),
+        "diff" JSONB,
+        "changed_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."subjects" (
+        "id" SERIAL PRIMARY KEY,
+        "course_id" INTEGER NOT NULL REFERENCES "acon"."courses"("id") ON DELETE CASCADE,
+        "code" TEXT NOT NULL UNIQUE,
+        "name" TEXT NOT NULL,
+        "year" INTEGER NOT NULL DEFAULT 1,
+        "semester" INTEGER NOT NULL DEFAULT 1,
+        "theory_max_marks" INTEGER NOT NULL DEFAULT 75,
+        "practical_max_marks" INTEGER NOT NULL DEFAULT 25,
+        "credits" INTEGER NOT NULL DEFAULT 0,
+        "active" BOOLEAN NOT NULL DEFAULT true,
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."academic_schedules" (
+        "id" SERIAL PRIMARY KEY,
+        "batch_id" INTEGER NOT NULL REFERENCES "acon"."batches"("id") ON DELETE CASCADE,
+        "academic_year" TEXT NOT NULL,
+        "semester" INTEGER NOT NULL DEFAULT 1,
+        "start_date" TEXT NOT NULL,
+        "end_date" TEXT NOT NULL,
+        "fee_due_date" TEXT,
+        "fee_due_offset_days" INTEGER NOT NULL DEFAULT 15,
+        "remarks" TEXT,
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."referrer_payments" (
+        "id" SERIAL PRIMARY KEY,
+        "referrer_id" INTEGER NOT NULL REFERENCES "acon"."referrers"("id") ON DELETE CASCADE,
+        "voucher_no" TEXT NOT NULL UNIQUE,
+        "payment_date" TEXT NOT NULL,
+        "amount" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "payment_mode" TEXT NOT NULL DEFAULT 'cash',
+        "reference_number" TEXT,
+        "paid_by" TEXT REFERENCES "public"."user"("id"),
+        "notes" TEXT,
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS "acon"."referrer_payment_allocations" (
+        "id" SERIAL PRIMARY KEY,
+        "payment_id" INTEGER NOT NULL REFERENCES "acon"."referrer_payments"("id") ON DELETE CASCADE,
+        "student_id" INTEGER REFERENCES "acon"."students"("id") ON DELETE SET NULL,
+        "applicant_id" INTEGER REFERENCES "acon"."applicants"("id") ON DELETE SET NULL,
+        "amount" NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        "notes" TEXT,
+        "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+        "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+    `);
+
+    // Add faculty_staff_id to acon.subjects if not present before creating/refreshing views
     await client.query(`
       DO $$ BEGIN
         IF to_regclass('"acon"."subjects"') IS NOT NULL THEN
@@ -87,6 +397,13 @@ export async function migrateAconPhase2() {
       END $$;
     `);
     console.log("  acon.subjects faculty assignment column verified.");
+
+    for (const mapping of tableMappings) {
+      await client.query(`
+        CREATE OR REPLACE VIEW "public"."${mapping.oldTable}" AS
+        SELECT * FROM "acon"."${mapping.newTable}"
+      `);
+    }
 
     // =========================================================================
     // STEP 2: Extract Department 24 (ACON) Staff into acon.staff
