@@ -44,10 +44,9 @@ export const sops = pgTable(
     effectiveDate: text("effective_date"), // YYYY-MM-DD
     reviewDate: text("review_date"), // YYYY-MM-DD
 
-    driveFileId: text("drive_file_id"),
-    driveFileName: text("drive_file_name"),
-    driveViewUrl: text("drive_view_url"),
-    fileType: text("file_type").notNull().default("docx"), // 'docx' | 'doc' | 'pdf'
+    minioObjectKey: text("minio_object_key"),
+    originalFileName: text("original_file_name"),
+    fileType: text("file_type").notNull().default("pdf"), // 'pdf'
     fileSize: text("file_size"),
     localFileName: text("local_file_name"),
 
@@ -66,7 +65,7 @@ export const sops = pgTable(
     index("idx_sops_category").on(table.categoryId, table.categoryName),
     index("idx_sops_department").on(table.department),
     index("idx_sops_status").on(table.status),
-    index("idx_sops_drive_id").on(table.driveFileId),
+    index("idx_sops_minio_key").on(table.minioObjectKey),
   ]
 );
 

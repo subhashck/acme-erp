@@ -92,6 +92,7 @@ export interface Applicant {
   aadharNo?: string | null;
   gender: string;
   dob?: string;
+  bloodGroup?: string | null;
   address?: string;
   // Parents Information
   fatherDeceased?: boolean | null;
@@ -157,6 +158,7 @@ export interface ApplicantFormData {
   aadharNo: string;
   gender: string;
   dob: string;
+  bloodGroup: string;
   // Referral Details
   referrerId?: number | null;
   referralAmount?: string;
@@ -658,7 +660,7 @@ export function ApplicantFormPanels({
             )}
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <Controller
               control={form.control}
               name="dob"
@@ -729,6 +731,31 @@ export function ApplicantFormPanels({
                     <option value="Female">Female</option>
                     <option value="Male">Male</option>
                     <option value="Other">Other</option>
+                  </select>
+                </div>
+              )}
+            />
+
+            <Controller
+              control={form.control}
+              name="bloodGroup"
+              render={({ field }) => (
+                <div>
+                  <label className="text-xs font-medium text-foreground block mb-1">Blood Group</label>
+                  <select
+                    className="w-full border border-input rounded-md p-2 bg-background text-sm font-medium h-9"
+                    value={field.value || ""}
+                    onChange={(e) => field.onChange(e.target.value)}
+                  >
+                    <option value="">Not Specified</option>
+                    <option value="A+">A+</option>
+                    <option value="A-">A-</option>
+                    <option value="B+">B+</option>
+                    <option value="B-">B-</option>
+                    <option value="AB+">AB+</option>
+                    <option value="AB-">AB-</option>
+                    <option value="O+">O+</option>
+                    <option value="O-">O-</option>
                   </select>
                 </div>
               )}
@@ -1862,6 +1889,7 @@ function AdmissionsPage() {
     aadharNo: "",
     gender: "Female",
     dob: "",
+    bloodGroup: "",
     referrerId: null,
     referralAmount: "",
     referralComments: "",
@@ -1915,6 +1943,7 @@ function AdmissionsPage() {
   const convertForm = useForm<{
     batchId: number;
     enrollmentNo: string;
+    bloodGroup?: string;
     hasGuardian: boolean;
     guardianName: string;
     guardianRelation: string;
@@ -1930,6 +1959,7 @@ function AdmissionsPage() {
     defaultValues: {
       batchId: 0,
       enrollmentNo: "",
+      bloodGroup: "",
       hasGuardian: false,
       guardianName: "",
       guardianRelation: "",
@@ -2220,6 +2250,7 @@ function AdmissionsPage() {
       aadharNo: applicant.aadharNo || "",
       gender: applicant.gender || "Female",
       dob: applicant.dob || "",
+      bloodGroup: applicant.bloodGroup || "",
       referrerId: applicant.referrerId || null,
       referralAmount: applicant.referralAmount || "",
       referralComments: applicant.referralComments || "",
@@ -2425,6 +2456,7 @@ function AdmissionsPage() {
     convertForm.reset({
       batchId: matchedBatch ? matchedBatch.id : 0,
       enrollmentNo: "",
+      bloodGroup: applicant.bloodGroup || "",
       hasGuardian,
       guardianName: defaultName,
       guardianPhone: defaultPhone,
@@ -2536,6 +2568,7 @@ function AdmissionsPage() {
       ...data,
       batchId,
       enrollmentNo: data.enrollmentNo ? data.enrollmentNo.trim().toUpperCase() : undefined,
+      bloodGroup: data.bloodGroup ? data.bloodGroup.trim() : undefined,
       hasGuardian: data.hasGuardian,
       guardianName: data.guardianName ? data.guardianName.trim().toUpperCase() : undefined,
       guardianRelation: data.guardianRelation ? data.guardianRelation.trim().toUpperCase() : undefined,
@@ -3481,6 +3514,10 @@ function AdmissionsPage() {
                         </span>
                       </div>
                       <div>
+                        <span className="text-muted-foreground text-xs block">Blood Group</span>
+                        <span className="font-medium text-foreground">{viewApplicant.bloodGroup || "Not specified"}</span>
+                      </div>
+                      <div>
                         <span className="text-muted-foreground text-xs block">Student Contact No</span>
                         <span className="font-semibold text-teal-700 dark:text-teal-300 font-mono">{viewApplicant.phone}</span>
                       </div>
@@ -3939,6 +3976,31 @@ function AdmissionsPage() {
                       <p className="text-xs text-red-500 font-medium mt-1">{fieldState.error.message}</p>
                     )}
                   </div>
+                )}
+              />
+            </div>
+
+            <div>
+              <label className="text-sm font-medium text-foreground block mb-1">Blood Group</label>
+              <Controller
+                control={convertForm.control}
+                name="bloodGroup"
+                render={({ field }) => (
+                  <select
+                    className="w-full border border-input rounded-md p-2 bg-background text-sm font-medium h-9"
+                    value={field.value || ""}
+                    onChange={(e) => field.onChange(e.target.value)}
+                  >
+                    <option value="">Not Specified</option>
+                    <option value="A+">A+</option>
+                    <option value="A-">A-</option>
+                    <option value="B+">B+</option>
+                    <option value="B-">B-</option>
+                    <option value="AB+">AB+</option>
+                    <option value="AB-">AB-</option>
+                    <option value="O+">O+</option>
+                    <option value="O-">O-</option>
+                  </select>
                 )}
               />
             </div>

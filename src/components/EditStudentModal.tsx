@@ -48,6 +48,7 @@ export interface StudentProfileData {
   aadharNo?: string | null;
   gender?: string;
   dob?: string | null;
+  bloodGroup?: string | null;
   address?: string | null;
   // Parents
   fatherName?: string | null;
@@ -93,6 +94,7 @@ export interface StudentFormValues {
   aadharNo: string;
   gender: string;
   dob: string;
+  bloodGroup: string;
   admissionDate: string;
   address: string;
   fatherName: string;
@@ -163,6 +165,7 @@ export function EditStudentModal({ open, onOpenChange, student, onSuccess }: Edi
       aadharNo: "",
       gender: "Female",
       dob: "",
+      bloodGroup: "",
       admissionDate: "",
       address: "",
       fatherName: "",
@@ -230,6 +233,7 @@ export function EditStudentModal({ open, onOpenChange, student, onSuccess }: Edi
         aadharNo: student.aadharNo || "",
         gender: student.gender || "Female",
         dob: student.dob || "",
+        bloodGroup: student.bloodGroup || "",
         admissionDate: student.admissionDate || "",
         address: student.address || "",
         fatherName: student.fatherName || "",
@@ -434,6 +438,26 @@ export function EditStudentModal({ open, onOpenChange, student, onSuccess }: Edi
                   type="date"
                   {...register("dob")}
                 />
+                <div>
+                  <Label>Blood Group</Label>
+                  <Controller
+                    control={control}
+                    name="bloodGroup"
+                    render={({ field }) => (
+                      <select className={selectClasses} {...field} value={field.value || ""}>
+                        <option value="">Not Specified</option>
+                        <option value="A+">A+</option>
+                        <option value="A-">A-</option>
+                        <option value="B+">B+</option>
+                        <option value="B-">B-</option>
+                        <option value="AB+">AB+</option>
+                        <option value="AB-">AB-</option>
+                        <option value="O+">O+</option>
+                        <option value="O-">O-</option>
+                      </select>
+                    )}
+                  />
+                </div>
                 <Field
                   label="Admission Date"
                   type="date"

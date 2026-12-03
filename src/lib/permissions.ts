@@ -7,6 +7,11 @@ interface ManagementApprover {
   active: boolean;
 }
 
+interface NursingSuper {
+  staffId: number;
+  active: boolean;
+}
+
 export interface UserPermissions {
   currentStaff: any;
   isAdmin: boolean;
@@ -17,6 +22,7 @@ export interface UserPermissions {
   isPurchaseAndStore: boolean;
   isDispensary: boolean;
   isManagementApprover: boolean;
+  isNursingSuper: boolean;
   isDoctorCandidate: boolean;
   isDoctorCbtAdmin: boolean;
   isExternalDoctor: boolean;
@@ -58,6 +64,12 @@ function useUserPermissionsInternal(providedSession?: any): UserPermissions {
     { staleTime: 10 * 60 * 1000 }
   );
 
+  const nursingSupersQuery = useRpcQuery<NursingSuper[]>(
+    ["masters-nursing-supers"],
+    () => fetch("/api/masters/nursing-supers"),
+    { staleTime: 10 * 60 * 1000 }
+  );
+
   const doctorCbtMeQuery = useRpcQuery<any>(
     ["doctor-cbt-me"],
     () => fetch("/api/doctor-cbt/me"),
@@ -74,7 +86,25 @@ function useUserPermissionsInternal(providedSession?: any): UserPermissions {
   }, [currentStaff?.staffId, managementApproversQuery.data]);
 
   const userRole = (user?.role || "").trim().toLowerCase();
+  const staffRole = (currentStaff?.role || "").trim().toLowerCase();
   const staffDept = (currentStaff?.departmentName || "").trim().toUpperCase();
+
+  const isNursingSuper = React.useMemo(() => {
+    if (
+      userRole === "nursing_supervisor" ||
+      userRole === "nursing_super" ||
+      /nursing\s*super/i.test(userRole) ||
+      /nursing\s*super/i.test(staffRole)
+    ) {
+      return true;
+    }
+    if (currentStaff?.staffId == null) return false;
+    const supers = nursingSupersQuery.data;
+    if (!supers || supers.length === 0) return false;
+    return supers.some(
+      (ns) => Number(ns.staffId) === Number(currentStaff.staffId) && ns.active === true
+    );
+  }, [currentStaff?.staffId, nursingSupersQuery.data, userRole, staffRole]);
 
   const isAdmin = userRole === "admin";
   const isHr = userRole === "hr" || (currentStaff?.role || "").toLowerCase() === "hr";
@@ -105,7 +135,7 @@ function useUserPermissionsInternal(providedSession?: any): UserPermissions {
   const canViewDashboard = !isExternalDoctor && (isAdmin || isManagementApprover);
   const canViewRosterAndLeaves = !isExternalDoctor && (isAdmin || isHr || isManagementApprover || Boolean(currentStaff?.staffId));
   const canViewSops = !isExternalDoctor && (isAdmin || isHr || isManagementApprover || Boolean(currentStaff?.staffId) || Boolean(user));
-  const canManageSops = !isExternalDoctor && (isAdmin || isHr || isManagementApprover);
+  const canManageSops = !isExternalDoctor && (isAdmin || isHr || isNursingSuper || isManagementApprover);
 
   return {
     currentStaff,
@@ -117,6 +147,7 @@ function useUserPermissionsInternal(providedSession?: any): UserPermissions {
     isPurchaseAndStore,
     isDispensary,
     isManagementApprover,
+    isNursingSuper,
     isDoctorCandidate,
     isDoctorCbtAdmin,
     isExternalDoctor,

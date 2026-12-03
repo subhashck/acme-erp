@@ -436,7 +436,7 @@ export function CardSideView({
                 <div className="grid grid-cols-[68px_10px_1fr] items-baseline">
                   <span className="font-semibold text-white/90">Blood Group</span>
                   <span>:</span>
-                  <span>{card.bloodGroup || "A+ ve"}</span>
+                  <span>{card.bloodGroup || "N/A"}</span>
                 </div>
                 <div className="grid grid-cols-[68px_10px_1fr] items-baseline">
                   <span className="font-semibold text-white/90">Parent's No.</span>

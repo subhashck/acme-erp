@@ -218,20 +218,19 @@ The standalone LIS module has been removed from application source and navigatio
 
 ### K. Standard Operating Procedures (SOP's) & Clinical Policies
 - **Schema**: PostgreSQL dedicated tables `sop_categories`, `sops`, `sop_acknowledgements` (`server/db/schema-sops.ts`).
-- **Access Policy**: Open to all active hospital personnel for reading and digital sign-off (`canViewSops`). Management and creation restricted to Admin, HR, Operations and Quality teams (`canManageSops`).
+- **Access Policy**: Open to all active hospital personnel for reading and digital sign-off (`canViewSops`). Uploading, editing, and deleting SOPs restricted to Admin, HR, Nursing Supervisors, Management Approvers, and Quality/Operations teams (`canManageSops`).
 - **Core Capabilities**:
   - Full institutional repository for hospital Standard Operating Procedures and clinical protocols.
-  - Automated Google Drive folder sync and local ingestion (`data/sops/`).
+  - `.docx` upload workflow (`POST /api/sops`, `PUT /api/sops/:id`) that validates Word `.docx` files, extracts full text for search, converts `.docx` to `.pdf` (`server/services/docx-to-pdf.ts`), and stores the PDF in MinIO (`sops/<sopNumber>-...pdf`).
   - Intelligent document classification across 8 healthcare domains: Medication & Pharmacy, Critical Care & OT, Infection Control & CSSD, Emergency & Disaster, Facility & Engineering, Medical Records & Governance, Diagnostics & Lab, and Clinical Inpatient Care.
-  - Full-text parsing of Word DOCX/DOC files extracting procedural steps, signatories, amendments, and metadata.
   - NABH compliance sign-off & audit ledger tracking staff acknowledgements with employee code, department, timestamp, and notes.
-  - Instant file streaming and download of original DOCX/DOC documents.
+  - Instant in-browser PDF streaming (`/api/sops/:id/pdf`) and PDF download (`/api/sops/:id/download`) served from MinIO.
 - **Frontend Routes**:
-  - `src/routes/_authenticated/sops.tsx`: Module shell with header banner, NABH badges, live KPIs, and on-demand Google Drive sync action.
-  - `src/routes/_authenticated/sops/index.tsx`: Central SOP Directory (KPI summary cards, category pills, live debounced search, department/status filters, grid/table view toggle, staff sign-off modal, and Add SOP dialog).
-  - `src/routes/_authenticated/sops/$id.tsx`: 360° SOP Detail & Reader portal (Procedural reader with section headings and in-page keyword search, Governance & Accreditation metadata, Staff Sign-Off audit ledger, and File Provenance details).
+  - `src/routes/_authenticated/sops.tsx`: Module shell with header banner and NABH / MinIO PDF Vault badges.
+  - `src/routes/_authenticated/sops/index.tsx`: Central SOP Directory (KPI summary cards, category pills, live debounced search, department/status filters, grid/table view toggle, staff sign-off modal, and Upload SOP `.docx` dialog).
+  - `src/routes/_authenticated/sops/$id.tsx`: 360° SOP Detail & Reader portal (Native PDF reader, Governance & Accreditation metadata, Staff Sign-Off audit ledger, Edit/Replace `.docx` modal, and File & MinIO Storage provenance details).
 - **Backend Route File**: `server/routes/sops.ts` (all endpoints prefixed with `/api/sops/*`).
-- **Database Setup & Seeder**: `server/db/setup-sops-db.ts` (creates tables, seeds 8 taxonomy categories, and ingests all 35 Google Drive documents).
+- **Database Setup & Seeder**: `server/db/setup-sops-db.ts` (creates/migrates tables, seeds 8 taxonomy categories, and seeds initial `data/sops` documents into PostgreSQL/MinIO).
 - **Unit Test Suite**: `tests/unit/sops-module.test.ts`.
 
 ---

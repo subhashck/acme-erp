@@ -791,7 +791,7 @@ async function renderAconStudentCardFront(
   drawFieldRow("Validity", batchValidity, true);
   const dobFormatted = formatDateDdMonYyyy(card.dob) || "11-MAR-2006";
   drawFieldRow("Date of Birth", dobFormatted);
-  drawFieldRow("Blood Group", card.bloodGroup || "A+ ve");
+  drawFieldRow("Blood Group", card.bloodGroup || "N/A");
   drawFieldRow("Parent's No.", card.emergencyContact || "+91 8076 417 706");
 
   // 5. Authorized Signatory Designation & Signature (if placed on front)

@@ -2,6 +2,14 @@ import { pool } from "./client.ts";
 import fs from "fs";
 import path from "path";
 import { extractSopFromFile } from "../services/sop-extractor.ts";
+import { saveSopPdf } from "../utils/upload.ts";
+
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 export async function setupSopsDb() {
   console.log("Setting up and verifying PostgreSQL SOP schema tables...");
@@ -42,10 +50,9 @@ export async function setupSopsDb() {
       "approved_by" TEXT,
       "effective_date" TEXT,
       "review_date" TEXT,
-      "drive_file_id" TEXT,
-      "drive_file_name" TEXT,
-      "drive_view_url" TEXT,
-      "file_type" TEXT NOT NULL DEFAULT 'docx',
+      "minio_object_key" TEXT,
+      "original_file_name" TEXT,
+      "file_type" TEXT NOT NULL DEFAULT 'pdf',
       "file_size" TEXT,
       "local_file_name" TEXT,
       "tags" JSONB DEFAULT '[]'::jsonb,
@@ -58,10 +65,21 @@ export async function setupSopsDb() {
       "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
     );
 
+    -- Idempotent migration from legacy Google Drive columns to MinIO columns
+    DROP INDEX IF EXISTS "idx_sops_drive_id";
+    ALTER TABLE "sops"
+      DROP COLUMN IF EXISTS "drive_file_id",
+      DROP COLUMN IF EXISTS "drive_file_name",
+      DROP COLUMN IF EXISTS "drive_view_url";
+    ALTER TABLE "sops"
+      ADD COLUMN IF NOT EXISTS "minio_object_key" TEXT,
+      ADD COLUMN IF NOT EXISTS "original_file_name" TEXT;
+    ALTER TABLE "sops" ALTER COLUMN "file_type" SET DEFAULT 'pdf';
+
     CREATE INDEX IF NOT EXISTS "idx_sops_category" ON "sops" ("category_id", "category_name");
     CREATE INDEX IF NOT EXISTS "idx_sops_department" ON "sops" ("department");
     CREATE INDEX IF NOT EXISTS "idx_sops_status" ON "sops" ("status");
-    CREATE INDEX IF NOT EXISTS "idx_sops_drive_id" ON "sops" ("drive_file_id");
+    CREATE INDEX IF NOT EXISTS "idx_sops_minio_key" ON "sops" ("minio_object_key");
 
     -- 3. Create sop_acknowledgements table
     CREATE TABLE IF NOT EXISTS "sop_acknowledgements" (
@@ -168,101 +186,122 @@ export async function setupSopsDb() {
   }
   console.log("SOP categories seeded.");
 
-  // Fetch category IDs
   const catRows = await pool.query(`SELECT id, code FROM "sop_categories"`);
   const catIdMap = new Map<string, number>();
   for (const row of catRows.rows) {
     catIdMap.set(row.code, row.id);
   }
 
-  // Check local data directory
   const dataDir = path.resolve("data/sops");
   if (!fs.existsSync(dataDir)) {
     console.log("No data/sops directory found. Skipping initial documents ingestion.");
     return;
   }
 
-  // Only ingest clean, converted .docx files (avoid binary .doc files)
-  const files = fs.readdirSync(dataDir).filter((f) => f.endsWith(".docx")).sort();
-  console.log(`Ingesting ${files.length} clean .docx SOP documents into database...`);
+  const existingCountRes = await pool.query(`SELECT COUNT(*)::int as count FROM "sops"`);
+  const existingCount = existingCountRes.rows[0]?.count || 0;
 
-  // Cleanly reset sops table so IDs are sequential 1..35 and no legacy duplicates exist
-  await pool.query(`TRUNCATE TABLE "sops" RESTART IDENTITY CASCADE`);
+  if (existingCount === 0) {
+    const files = fs.readdirSync(dataDir).filter((f) => f.endsWith(".docx")).sort();
+    console.log(`Seeding ${files.length} initial SOP documents into database...`);
 
-  let count = 0;
-  for (let i = 0; i < files.length; i++) {
-    const fileName = files[i];
-    const filePath = path.join(dataDir, fileName);
-    const stat = fs.statSync(filePath);
-    const sizeKb = `${Math.round(stat.size / 1024)} KB`;
-    const ext = fileName.endsWith(".docx") ? "docx" : "doc";
+    let count = 0;
+    for (let i = 0; i < files.length; i++) {
+      const fileName = files[i];
+      const filePath = path.join(dataDir, fileName);
+      const pdfFileName = fileName.replace(/\.docx$/i, ".pdf");
+      const pdfPath = path.join(dataDir, pdfFileName);
+      const hasPdf = fs.existsSync(pdfPath);
+      const stat = fs.statSync(hasPdf ? pdfPath : filePath);
+      const fileSize = formatFileSize(stat.size);
 
-    const extracted = await extractSopFromFile(filePath, fileName, i + 1);
-    const categoryId = catIdMap.get(extracted.categoryCode) || catIdMap.get("CLIN") || null;
+      const extracted = await extractSopFromFile(filePath, fileName, i + 1);
+      const categoryId = catIdMap.get(extracted.categoryCode) || catIdMap.get("CLIN") || null;
 
-    // Use filename as natural key or derive drive ID if present
-    const driveViewUrl = `https://drive.google.com/drive/folders/1DUDjOTEmvyMRou1H6g2fAxk8NGUBMwTK`;
+      let minioObjectKey: string | null = null;
+      if (hasPdf) {
+        try {
+          const pdfBuffer = fs.readFileSync(pdfPath);
+          minioObjectKey = await saveSopPdf(pdfBuffer, extracted.sopNumber, fileName);
+        } catch (err: any) {
+          console.warn(`[SOP Seed] MinIO unavailable for "${fileName}", keeping local fallback:`, err?.message || err);
+        }
+      }
 
-    await pool.query(
-      `INSERT INTO "sops" (
-        "sop_number", "title", "category_id", "category_name", "department",
-        "version", "status", "description", "content", "prepared_by",
-        "reviewed_by", "approved_by", "effective_date", "review_date",
-        "drive_file_name", "drive_view_url", "file_type", "file_size",
-        "local_file_name", "tags", "compliance_standards", "confidentiality"
-      ) VALUES (
-        $1, $2, $3, $4, $5,
-        $6, $7, $8, $9, $10,
-        $11, $12, $13, $14,
-        $15, $16, $17, $18,
-        $19, $20, $21, $22
-      )
-      ON CONFLICT ("sop_number") DO UPDATE
-      SET "title" = EXCLUDED."title",
-          "category_id" = EXCLUDED."category_id",
-          "category_name" = EXCLUDED."category_name",
-          "department" = EXCLUDED."department",
-          "version" = EXCLUDED."version",
-          "description" = EXCLUDED."description",
-          "content" = EXCLUDED."content",
-          "prepared_by" = EXCLUDED."prepared_by",
-          "reviewed_by" = EXCLUDED."reviewed_by",
-          "approved_by" = EXCLUDED."approved_by",
-          "drive_file_name" = EXCLUDED."drive_file_name",
-          "file_type" = EXCLUDED."file_type",
-          "file_size" = EXCLUDED."file_size",
-          "local_file_name" = EXCLUDED."local_file_name",
-          "tags" = EXCLUDED."tags",
-          "updated_at" = NOW()`,
-      [
-        extracted.sopNumber,
-        extracted.title,
-        categoryId,
-        extracted.categoryName,
-        extracted.department,
-        extracted.version,
-        "active",
-        extracted.description,
-        extracted.content,
-        extracted.preparedBy || null,
-        extracted.reviewedBy || null,
-        extracted.approvedBy || null,
-        extracted.effectiveDate,
-        extracted.reviewDate,
-        fileName,
-        driveViewUrl,
-        ext,
-        sizeKb,
-        fileName,
-        JSON.stringify(extracted.tags),
-        "NABH 5th Edition",
-        "internal",
-      ]
-    );
-    count++;
+      await pool.query(
+        `INSERT INTO "sops" (
+          "sop_number", "title", "category_id", "category_name", "department",
+          "version", "status", "description", "content", "prepared_by",
+          "reviewed_by", "approved_by", "effective_date", "review_date",
+          "minio_object_key", "original_file_name", "file_type", "file_size",
+          "local_file_name", "tags", "compliance_standards", "confidentiality"
+        ) VALUES (
+          $1, $2, $3, $4, $5,
+          $6, $7, $8, $9, $10,
+          $11, $12, $13, $14,
+          $15, $16, $17, $18,
+          $19, $20, $21, $22
+        )
+        ON CONFLICT ("sop_number") DO NOTHING`,
+        [
+          extracted.sopNumber,
+          extracted.title,
+          categoryId,
+          extracted.categoryName,
+          extracted.department,
+          extracted.version,
+          "active",
+          extracted.description,
+          extracted.content,
+          extracted.preparedBy || null,
+          extracted.reviewedBy || null,
+          extracted.approvedBy || null,
+          extracted.effectiveDate,
+          extracted.reviewDate,
+          minioObjectKey,
+          fileName,
+          "pdf",
+          fileSize,
+          fileName,
+          JSON.stringify(extracted.tags),
+          "NABH 5th Edition",
+          "internal",
+        ]
+      );
+      count++;
+    }
+    console.log(`Seeded ${count} initial SOP documents successfully!`);
+    return;
   }
 
-  console.log(`Ingested/updated ${count} SOP documents successfully!`);
+  // Backfill any existing local-seeded SOPs into MinIO when MinIO is reachable
+  const unmigratedRes = await pool.query(
+    `SELECT id, sop_number, local_file_name, original_file_name
+     FROM "sops"
+     WHERE "minio_object_key" IS NULL AND "local_file_name" IS NOT NULL`
+  );
+  for (const row of unmigratedRes.rows) {
+    const baseName = row.local_file_name;
+    const pdfPath = path.join(dataDir, baseName.replace(/\.(docx|doc)$/i, ".pdf"));
+    if (!fs.existsSync(pdfPath)) continue;
+    try {
+      const pdfBuffer = fs.readFileSync(pdfPath);
+      const minioObjectKey = await saveSopPdf(pdfBuffer, row.sop_number, baseName);
+      await pool.query(
+        `UPDATE "sops"
+         SET "minio_object_key" = $1,
+             "original_file_name" = COALESCE("original_file_name", $2),
+             "file_type" = 'pdf',
+             "file_size" = $3,
+             "updated_at" = NOW()
+         WHERE "id" = $4`,
+        [minioObjectKey, baseName, formatFileSize(pdfBuffer.length), row.id]
+      );
+    } catch {
+      // MinIO not reachable right now; keep local fallback intact
+      break;
+    }
+  }
 }
 
 // Standalone execution support

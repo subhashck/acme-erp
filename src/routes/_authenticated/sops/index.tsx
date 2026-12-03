@@ -4,22 +4,17 @@ import { useUserPermissions } from "../../../lib/permissions";
 import {
   BookOpen,
   Search,
-  Filter,
   Download,
   CheckCircle2,
-  Clock,
   Building2,
   FileText,
-  ExternalLink,
-  Plus,
-  Eye,
-  ShieldCheck,
-  Tag,
+  Upload,
   ChevronRight,
   Layers,
   LayoutGrid,
   List,
   Sparkles,
+  ShieldCheck,
 } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
@@ -40,21 +35,24 @@ function SopsIndexPage() {
   const [ackModalSop, setAckModalSop] = React.useState<any | null>(null);
   const [ackRemarks, setAckRemarks] = React.useState("");
   const [showAddModal, setShowAddModal] = React.useState(false);
+  const [selectedDocxFile, setSelectedDocxFile] = React.useState<File | null>(null);
 
-  // Form state for creating new SOP
-  const [newSopForm, setNewSopForm] = React.useState({
+  const initialSopForm = {
     title: "",
     categoryId: 1,
     categoryName: "Clinical & Inpatient Care",
-    department: "General Clinical",
+    department: "",
     version: "1.0",
     description: "",
     preparedBy: "",
     reviewedBy: "",
     approvedBy: "Medical Superintendent",
     complianceStandards: "NABH 5th Edition",
-    confidentiality: "internal" as const,
-  });
+    confidentiality: "internal" as "public" | "internal" | "confidential",
+  };
+
+  // Form state for uploading new SOP
+  const [newSopForm, setNewSopForm] = React.useState(initialSopForm);
 
   // Fetch Summary
   const { data: summary } = useQuery({
@@ -119,28 +117,71 @@ function SopsIndexPage() {
     },
   });
 
-  // Create SOP Mutation
+  // Upload & Create SOP Mutation (.docx -> PDF saved in MinIO)
   const createSopMutation = useMutation({
-    mutationFn: async (payload: typeof newSopForm) => {
+    mutationFn: async ({
+      payload,
+      file,
+    }: {
+      payload: typeof newSopForm;
+      file: File;
+    }) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("title", payload.title);
+      formData.append("categoryId", String(payload.categoryId));
+      formData.append("categoryName", payload.categoryName);
+      if (payload.department) formData.append("department", payload.department);
+      if (payload.version) formData.append("version", payload.version);
+      if (payload.description) formData.append("description", payload.description);
+      if (payload.preparedBy) formData.append("preparedBy", payload.preparedBy);
+      if (payload.reviewedBy) formData.append("reviewedBy", payload.reviewedBy);
+      if (payload.approvedBy) formData.append("approvedBy", payload.approvedBy);
+      if (payload.complianceStandards) {
+        formData.append("complianceStandards", payload.complianceStandards);
+      }
+      formData.append("confidentiality", payload.confidentiality);
+
       const res = await fetch("/api/sops", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: formData,
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to create SOP");
+      if (!res.ok) throw new Error(data.error || "Failed to upload SOP");
       return data;
     },
     onSuccess: (data) => {
-      toast.success(`SOP ${data.sopNumber} created successfully!`);
+      toast.success(`SOP ${data.sopNumber} converted to PDF and saved to MinIO!`);
       setShowAddModal(false);
+      setSelectedDocxFile(null);
+      setNewSopForm(initialSopForm);
       queryClient.invalidateQueries({ queryKey: ["sops-list"] });
       queryClient.invalidateQueries({ queryKey: ["sops-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["sops-categories"] });
     },
     onError: (err: any) => {
-      toast.error(err.message || "Failed to create SOP");
+      toast.error(err.message || "Failed to upload SOP");
     },
   });
+
+  const handleSelectDocx = (file: File | null) => {
+    if (!file) {
+      setSelectedDocxFile(null);
+      return;
+    }
+    if (!/\.docx$/i.test(file.name)) {
+      toast.error("Only .docx Word documents are supported for SOP upload.");
+      return;
+    }
+    setSelectedDocxFile(file);
+    if (!newSopForm.title.trim()) {
+      const derivedTitle = file.name
+        .replace(/\.docx$/i, "")
+        .replace(/_/g, " ")
+        .trim();
+      setNewSopForm((prev) => ({ ...prev, title: derivedTitle }));
+    }
+  };
 
   // Unique departments for filter
   const departments = React.useMemo(() => {
@@ -342,15 +383,15 @@ function SopsIndexPage() {
               </button>
             </div>
 
-            {/* Add SOP Button */}
+            {/* Upload SOP Button */}
             {permissions.canManageSops && (
               <button
                 type="button"
                 onClick={() => setShowAddModal(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs"
               >
-                <Plus className="size-3.5" />
-                <span>Add SOP</span>
+                <Upload className="size-3.5" />
+                <span>Upload SOP</span>
               </button>
             )}
           </div>
@@ -409,7 +450,8 @@ function SopsIndexPage() {
 
                 {/* Title */}
                 <Link
-                  to={`/sops/${sop.id}`}
+                  to="/sops/$id"
+                  params={{ id: String(sop.id) }}
                   className="font-semibold text-foreground group-hover:text-primary transition line-clamp-2 text-sm sm:text-base"
                 >
                   {sop.title}
@@ -468,7 +510,8 @@ function SopsIndexPage() {
                   </a>
 
                   <Link
-                    to={`/sops/${sop.id}`}
+                    to="/sops/$id"
+                    params={{ id: String(sop.id) }}
                     className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/20 transition"
                   >
                     <span>Read</span>
@@ -504,7 +547,8 @@ function SopsIndexPage() {
                     </td>
                     <td className="px-4 py-3">
                       <Link
-                        to={`/sops/${sop.id}`}
+                        to="/sops/$id"
+                        params={{ id: String(sop.id) }}
                         className="font-medium text-foreground hover:text-primary transition line-clamp-1"
                       >
                         {sop.title}
@@ -560,7 +604,8 @@ function SopsIndexPage() {
                           <Download className="size-3.5" />
                         </a>
                         <Link
-                          to={`/sops/${sop.id}`}
+                          to="/sops/$id"
+                          params={{ id: String(sop.id) }}
                           className="rounded bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/20 transition"
                         >
                           View
@@ -643,18 +688,23 @@ function SopsIndexPage() {
         </div>
       )}
 
-      {/* Add New SOP Modal */}
+      {/* Upload New SOP Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
           <div className="w-full max-w-lg rounded-xl border bg-card p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-base font-semibold text-foreground">Add Standard Operating Procedure</h3>
-                <p className="text-xs text-muted-foreground">Create institutional SOP metadata</p>
+                <h3 className="text-base font-semibold text-foreground">Upload Standard Operating Procedure</h3>
+                <p className="text-xs text-muted-foreground">
+                  Upload a Word (.docx) document — it will be converted to PDF and saved in MinIO storage.
+                </p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
+                onClick={() => {
+                  setShowAddModal(false);
+                  setSelectedDocxFile(null);
+                }}
                 className="text-muted-foreground hover:text-foreground"
               >
                 ✕
@@ -664,10 +714,44 @@ function SopsIndexPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                createSopMutation.mutate(newSopForm);
+                if (!selectedDocxFile) {
+                  toast.error("Please select a .docx file to upload.");
+                  return;
+                }
+                createSopMutation.mutate({ payload: newSopForm, file: selectedDocxFile });
               }}
               className="space-y-3 text-xs"
             >
+              <div>
+                <label className="font-medium text-foreground block mb-1">
+                  SOP Word Document (.docx) *
+                </label>
+                <label className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-border bg-muted/30 px-4 py-4 cursor-pointer hover:border-primary/50 hover:bg-muted/50 transition">
+                  <Upload className="size-5 text-primary mb-1.5" />
+                  {selectedDocxFile ? (
+                    <div className="text-center">
+                      <span className="font-medium text-foreground block">{selectedDocxFile.name}</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {Math.max(1, Math.round(selectedDocxFile.size / 1024))} KB • Will be converted to PDF in MinIO
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="text-center">
+                      <span className="font-medium text-foreground block">Click to select a .docx file</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        Only Word .docx files up to 25 MB are accepted
+                      </span>
+                    </div>
+                  )}
+                  <input
+                    type="file"
+                    accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    onChange={(e) => handleSelectDocx(e.target.files?.[0] || null)}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+
               <div>
                 <label className="font-medium text-foreground block mb-1">SOP Title *</label>
                 <input
@@ -710,9 +794,39 @@ function SopsIndexPage() {
                     type="text"
                     value={newSopForm.department}
                     onChange={(e) => setNewSopForm({ ...newSopForm, department: e.target.value })}
-                    placeholder="e.g., Pharmacy / ICU"
+                    placeholder="Auto-detected or e.g., Pharmacy / ICU"
                     className="w-full rounded-lg border bg-background px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-medium text-foreground block mb-1">Version</label>
+                  <input
+                    type="text"
+                    value={newSopForm.version}
+                    onChange={(e) => setNewSopForm({ ...newSopForm, version: e.target.value })}
+                    placeholder="1.0"
+                    className="w-full rounded-lg border bg-background px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                <div>
+                  <label className="font-medium text-foreground block mb-1">Confidentiality</label>
+                  <select
+                    value={newSopForm.confidentiality}
+                    onChange={(e) =>
+                      setNewSopForm({
+                        ...newSopForm,
+                        confidentiality: e.target.value as "public" | "internal" | "confidential",
+                      })
+                    }
+                    className="w-full rounded-lg border bg-background px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    <option value="internal">Internal</option>
+                    <option value="public">Public</option>
+                    <option value="confidential">Confidential</option>
+                  </select>
                 </div>
               </div>
 
@@ -722,7 +836,7 @@ function SopsIndexPage() {
                   rows={2}
                   value={newSopForm.description}
                   onChange={(e) => setNewSopForm({ ...newSopForm, description: e.target.value })}
-                  placeholder="Summary of purpose, clinical scope, and institutional protocol..."
+                  placeholder="Optional summary (auto-extracted from document if left blank)..."
                   className="w-full rounded-lg border bg-background p-2.5 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                 />
               </div>
@@ -763,17 +877,23 @@ function SopsIndexPage() {
               <div className="flex items-center justify-end gap-2 pt-3 border-t">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  onClick={() => {
+                    setShowAddModal(false);
+                    setSelectedDocxFile(null);
+                  }}
                   className="rounded-lg border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={createSopMutation.isPending}
-                  className="rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition shadow-xs disabled:opacity-50"
+                  disabled={createSopMutation.isPending || !selectedDocxFile}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition shadow-xs disabled:opacity-50"
                 >
-                  {createSopMutation.isPending ? "Creating..." : "Save SOP"}
+                  <FileText className="size-3.5" />
+                  <span>
+                    {createSopMutation.isPending ? "Converting & Saving PDF..." : "Upload & Save as PDF"}
+                  </span>
                 </button>
               </div>
             </form>

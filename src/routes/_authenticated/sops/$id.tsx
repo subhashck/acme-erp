@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useUserPermissions } from "../../../lib/permissions";
 import {
@@ -6,19 +6,16 @@ import {
   ArrowLeft,
   Download,
   CheckCircle2,
-  Calendar,
   Building2,
-  UserCheck,
   FileText,
-  ExternalLink,
   ShieldCheck,
   Printer,
   Edit3,
-  Search,
   Sparkles,
   Layers,
-  History,
   Users,
+  Upload,
+  Trash2,
 } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
@@ -30,6 +27,7 @@ export const Route = createFileRoute("/_authenticated/sops/$id")({
 
 function SopDetailPage() {
   const { id } = useParams({ from: "/_authenticated/sops/$id" });
+  const navigate = useNavigate();
   const permissions = useUserPermissions();
   const queryClient = useQueryClient();
 
@@ -38,6 +36,7 @@ function SopDetailPage() {
   const [ackRemarks, setAckRemarks] = React.useState("");
   const [editModalOpen, setEditModalOpen] = React.useState(false);
   const [editForm, setEditForm] = React.useState<any>({});
+  const [replacementDocx, setReplacementDocx] = React.useState<File | null>(null);
 
   // Query SOP Details
   const { data: sop, isLoading, error } = useQuery({
@@ -95,12 +94,27 @@ function SopDetailPage() {
 
   // Edit SOP Mutation
   const editMutation = useMutation({
-    mutationFn: async (payload: any) => {
-      const res = await fetch(`/api/sops/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+    mutationFn: async ({ payload, file }: { payload: any; file: File | null }) => {
+      let res: Response;
+      if (file) {
+        const formData = new FormData();
+        formData.append("file", file);
+        for (const [k, v] of Object.entries(payload)) {
+          if (v !== undefined && v !== null) {
+            formData.append(k, String(v));
+          }
+        }
+        res = await fetch(`/api/sops/${id}`, {
+          method: "PUT",
+          body: formData,
+        });
+      } else {
+        res = await fetch(`/api/sops/${id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Update failed");
       return data;
@@ -108,11 +122,33 @@ function SopDetailPage() {
     onSuccess: () => {
       toast.success("SOP updated successfully!");
       setEditModalOpen(false);
+      setReplacementDocx(null);
       queryClient.invalidateQueries({ queryKey: ["sop-detail", id] });
       queryClient.invalidateQueries({ queryKey: ["sops-list"] });
+      queryClient.invalidateQueries({ queryKey: ["sops-summary"] });
     },
     onError: (err: any) => {
       toast.error(err.message || "Failed to update SOP");
+    },
+  });
+
+  // Delete SOP Mutation
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/sops/${id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Delete failed");
+      return data;
+    },
+    onSuccess: () => {
+      toast.success("SOP deleted successfully.");
+      queryClient.invalidateQueries({ queryKey: ["sops-list"] });
+      queryClient.invalidateQueries({ queryKey: ["sops-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["sops-categories"] });
+      navigate({ to: "/sops" });
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "Failed to delete SOP");
     },
   });
 
@@ -213,35 +249,11 @@ function SopDetailPage() {
               href={`/api/sops/${sop.id}/download`}
               download
               className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition shadow-xs"
-              title="Download print-ready PDF document"
+              title="Download PDF document"
             >
               <Download className="size-3.5" />
               <span>Download PDF</span>
             </a>
-
-            {/* Download DOCX (Alternative) */}
-            <a
-              href={`/api/sops/${sop.id}/download?format=docx`}
-              download
-              className="inline-flex items-center gap-1.5 rounded-lg border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition"
-              title="Download original DOCX file"
-            >
-              <span>DOCX</span>
-            </a>
-
-            {/* Google Drive Link */}
-            {sop.driveViewUrl && (
-              <a
-                href={sop.driveViewUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition"
-                title="Open in Google Drive"
-              >
-                <ExternalLink className="size-3.5" />
-                <span>Google Drive</span>
-              </a>
-            )}
 
             {/* Edit SOP Button */}
             {permissions.canManageSops && (
@@ -249,7 +261,7 @@ function SopDetailPage() {
                 type="button"
                 onClick={() => setEditModalOpen(true)}
                 className="rounded-lg border bg-background p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition"
-                title="Edit SOP Metadata"
+                title="Edit SOP Metadata or Replace Document"
               >
                 <Edit3 className="size-4" />
               </button>
@@ -318,7 +330,7 @@ function SopDetailPage() {
             }`}
           >
             <FileText className="size-3.5" />
-            <span>File & Drive Details</span>
+            <span>File & Storage Details</span>
           </button>
         </div>
       </div>
@@ -454,31 +466,36 @@ function SopDetailPage() {
         </div>
       )}
 
-      {/* Tab 4: File & Drive Details */}
+      {/* Tab 4: File & Storage Details */}
       {activeTab === "file" && (
         <div className="rounded-xl border bg-card p-5 shadow-xs space-y-4">
           <h3 className="font-semibold text-sm text-foreground flex items-center gap-2">
             <FileText className="size-4 text-primary" />
-            <span>Document Provenance & Local Repository</span>
+            <span>Document Provenance & MinIO PDF Archive</span>
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div className="rounded-lg border bg-muted/20 p-3 space-y-2">
-              <span className="font-medium text-foreground block">Google Drive Synchronization</span>
+              <span className="font-medium text-foreground block">PDF Archival Details</span>
               <div className="text-muted-foreground space-y-1">
-                <p><strong>Original File Name:</strong> {sop.driveFileName || sop.localFileName}</p>
-                <p><strong>Drive File ID:</strong> <span className="font-mono">{sop.driveFileId || "Synced from Shared Folder"}</span></p>
+                <p><strong>Original Source File:</strong> {sop.originalFileName || sop.localFileName || "—"}</p>
+                <p><strong>Stored Format:</strong> {(sop.fileType || "pdf").toUpperCase()} (Converted & Archived)</p>
                 <p><strong>File Size:</strong> {sop.fileSize || "Standard"}</p>
-                <p><strong>File Format:</strong> {sop.fileType?.toUpperCase()}</p>
+                <p><strong>Storage Provider:</strong> {sop.minioObjectKey ? "MinIO Object Storage" : "Local Seed Repository"}</p>
               </div>
             </div>
 
             <div className="rounded-lg border bg-muted/20 p-3 space-y-2">
               <span className="font-medium text-foreground block">Storage Integrity</span>
               <div className="text-muted-foreground space-y-1">
-                <p><strong>Local Cache Path:</strong> <code className="bg-muted px-1.5 py-0.5 rounded">data/sops/{sop.localFileName}</code></p>
-                <p><strong>Availability:</strong> Offline accessible, instant streaming enabled</p>
-                <p><strong>System Ingestion:</strong> Completed & Indexed</p>
+                <p>
+                  <strong>Object Key:</strong>{" "}
+                  <code className="bg-muted px-1.5 py-0.5 rounded break-all">
+                    {sop.minioObjectKey || (sop.localFileName ? `data/sops/${sop.localFileName}` : "—")}
+                  </code>
+                </p>
+                <p><strong>Availability:</strong> Instant in-browser PDF streaming & download enabled</p>
+                <p><strong>Search Indexing:</strong> Full-text extracted & indexed</p>
               </div>
             </div>
           </div>
@@ -553,12 +570,15 @@ function SopDetailPage() {
           <div className="w-full max-w-lg rounded-xl border bg-card p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-base font-semibold text-foreground">Edit SOP Metadata</h3>
+                <h3 className="text-base font-semibold text-foreground">Edit SOP Metadata & Document</h3>
                 <p className="text-xs text-muted-foreground">{sop.sopNumber}</p>
               </div>
               <button
                 type="button"
-                onClick={() => setEditModalOpen(false)}
+                onClick={() => {
+                  setEditModalOpen(false);
+                  setReplacementDocx(null);
+                }}
                 className="text-muted-foreground hover:text-foreground"
               >
                 ✕
@@ -568,7 +588,7 @@ function SopDetailPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                editMutation.mutate(editForm);
+                editMutation.mutate({ payload: editForm, file: replacementDocx });
               }}
               className="space-y-3 text-xs"
             >
@@ -583,7 +603,7 @@ function SopDetailPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="font-medium text-foreground block mb-1">Department</label>
                   <input
@@ -602,6 +622,46 @@ function SopDetailPage() {
                     className="w-full rounded-lg border bg-background px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
+                <div>
+                  <label className="font-medium text-foreground block mb-1">Status</label>
+                  <select
+                    value={editForm.status}
+                    onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                    className="w-full rounded-lg border bg-background px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    <option value="active">Active</option>
+                    <option value="under_review">Under Review</option>
+                    <option value="draft">Draft</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="font-medium text-foreground block mb-1">
+                  Replace Document (.docx → PDF in MinIO, optional)
+                </label>
+                <label className="flex items-center gap-2 rounded-lg border border-dashed bg-muted/30 px-3 py-2 cursor-pointer hover:border-primary/50 transition">
+                  <Upload className="size-4 text-primary shrink-0" />
+                  <span className="truncate text-muted-foreground">
+                    {replacementDocx
+                      ? `${replacementDocx.name} (${Math.max(1, Math.round(replacementDocx.size / 1024))} KB)`
+                      : "Select a new .docx revision to convert and replace stored PDF..."}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      if (file && !/\.docx$/i.test(file.name)) {
+                        toast.error("Only .docx files are allowed.");
+                        return;
+                      }
+                      setReplacementDocx(file);
+                    }}
+                    className="sr-only"
+                  />
+                </label>
               </div>
 
               <div>
@@ -644,21 +704,40 @@ function SopDetailPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t">
+              <div className="flex items-center justify-between gap-2 pt-3 border-t">
                 <button
                   type="button"
-                  onClick={() => setEditModalOpen(false)}
-                  className="rounded-lg border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted"
+                  disabled={deleteMutation.isPending}
+                  onClick={() => {
+                    if (window.confirm(`Delete SOP "${sop.sopNumber} — ${sop.title}" permanently?`)) {
+                      deleteMutation.mutate();
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-2.5 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 transition disabled:opacity-50"
                 >
-                  Cancel
+                  <Trash2 className="size-3.5" />
+                  <span>{deleteMutation.isPending ? "Deleting..." : "Delete SOP"}</span>
                 </button>
-                <button
-                  type="submit"
-                  disabled={editMutation.isPending}
-                  className="rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition shadow-xs disabled:opacity-50"
-                >
-                  {editMutation.isPending ? "Saving..." : "Save Changes"}
-                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditModalOpen(false);
+                      setReplacementDocx(null);
+                    }}
+                    className="rounded-lg border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={editMutation.isPending}
+                    className="rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition shadow-xs disabled:opacity-50"
+                  >
+                    {editMutation.isPending ? "Saving..." : "Save Changes"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

@@ -45,6 +45,7 @@ interface Student {
   aadharNo?: string | null;
   gender: string;
   dob?: string;
+  bloodGroup?: string | null;
   address?: string;
   fatherName?: string | null;
   fatherPhone?: string | null;
@@ -588,6 +589,10 @@ function StudentDirectoryPage() {
                   <div>
                     <span className="text-muted-foreground">Date of Birth: </span>
                     <strong className="text-foreground">{quickViewStudent.dob || "N/A"}</strong>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Blood Group: </span>
+                    <strong className="text-foreground">{quickViewStudent.bloodGroup || "N/A"}</strong>
                   </div>
                   <div>
                     <span className="text-muted-foreground">Phone: </span>

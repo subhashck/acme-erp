@@ -113,6 +113,25 @@ export async function saveStudentDocument(
 }
 
 /**
+ * Save a converted SOP PDF buffer to MinIO.
+ * Returns the object key stored in the DB (e.g. `sops/SOP-MED-001-1733140000-Medication_Storage.pdf`).
+ */
+export async function saveSopPdf(
+  pdfBuffer: Buffer,
+  sopNumber: string,
+  originalFileName: string
+): Promise<string> {
+  const sanitized = originalFileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const parsed = path.parse(sanitized);
+  const safeBase = (parsed.name || "sop-document").slice(0, 80);
+  const safeNumber = sopNumber.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const objectKey = `sops/${safeNumber}-${Date.now()}-${safeBase}.pdf`;
+
+  await uploadToMinio(pdfBuffer, objectKey, "application/pdf");
+  return objectKey;
+}
+
+/**
  * Retrieve a readable stream for any stored document directly from MinIO.
  */
 export async function getDocumentStream(objectKey: string): Promise<{

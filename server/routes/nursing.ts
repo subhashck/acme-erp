@@ -753,6 +753,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
         aadharNo: nursingApplicants.aadharNo,
         gender: nursingApplicants.gender,
         dob: nursingApplicants.dob,
+        bloodGroup: nursingApplicants.bloodGroup,
         address: nursingApplicants.address,
         // Referrer Details
         referrerId: nursingApplicants.referrerId,
@@ -884,6 +885,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
         aadharNo: z.string().transform((v) => (v ? v.replace(/\D/g, "") : "")).refine((v) => v.length === 12, "Student Aadhar number must be exactly 12 digits"),
         gender: z.string().default("Female"),
         dob: z.string().optional().nullable(),
+        bloodGroup: z.string().optional().nullable(),
         address: z.string().optional().nullable(),
         // Referrer Details
         referrerId: z.coerce.number().optional().nullable(),
@@ -993,6 +995,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
         aadharNo: input.aadharNo,
         gender: input.gender,
         dob: input.dob || null,
+        bloodGroup: input.bloodGroup?.trim() || null,
         address: input.address || input.presentAddress || null,
         referrerId: input.referrerId || null,
         referralAmount: input.referralAmount ? String(input.referralAmount).trim() : null,
@@ -1104,6 +1107,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
         aadharNo: z.string().transform((v) => (v ? v.replace(/\D/g, "") : "")).refine((v) => !v || v.length === 12, "Student Aadhar number must be exactly 12 digits").optional(),
         gender: z.string().optional(),
         dob: z.string().optional().nullable(),
+        bloodGroup: z.string().optional().nullable(),
         address: z.string().optional().nullable(),
         // Referrer Details
         referrerId: z.coerce.number().optional().nullable(),
@@ -1181,6 +1185,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
     if (input.aadharNo !== undefined) updatePayload.aadharNo = input.aadharNo ? input.aadharNo.trim().toUpperCase() : null;
     if (input.gender !== undefined) updatePayload.gender = input.gender;
     if (input.dob !== undefined) updatePayload.dob = input.dob || null;
+    if (input.bloodGroup !== undefined) updatePayload.bloodGroup = input.bloodGroup?.trim() || null;
     if (input.address !== undefined) updatePayload.address = input.address || null;
     if (input.referrerId !== undefined) updatePayload.referrerId = input.referrerId || null;
     if (input.referralAmount !== undefined) updatePayload.referralAmount = input.referralAmount ? String(input.referralAmount).trim() : null;
@@ -1468,6 +1473,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
     const {
       batchId,
       enrollmentNo: userEnrollmentNo,
+      bloodGroup: convertBloodGroup,
       hasGuardian,
       guardianName,
       guardianPhone,
@@ -1484,6 +1490,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
       z.object({
         batchId: z.number().int().positive(),
         enrollmentNo: z.string().optional().nullable(),
+        bloodGroup: z.string().optional().nullable(),
         hasGuardian: z.boolean().optional(),
         guardianName: z.string().optional().nullable(),
         guardianPhone: z.string().optional().nullable(),
@@ -1562,6 +1569,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
         aadharNo: applicant.aadharNo,
         gender: applicant.gender,
         dob: applicant.dob,
+        bloodGroup: convertBloodGroup !== undefined ? (convertBloodGroup?.trim() || null) : (applicant.bloodGroup || null),
         address: applicant.address,
         referrerId: referrerId !== undefined ? (referrerId || null) : (applicant.referrerId || null),
         referralAmount: referralAmount !== undefined ? (referralAmount ? String(referralAmount).trim() : null) : (applicant.referralAmount ? String(applicant.referralAmount).trim() : null),
@@ -1663,6 +1671,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
         aadharNo: nursingStudents.aadharNo,
         gender: nursingStudents.gender,
         dob: nursingStudents.dob,
+        bloodGroup: nursingStudents.bloodGroup,
         address: nursingStudents.address,
         referrerId: nursingStudents.referrerId,
         referralAmount: nursingStudents.referralAmount,
@@ -1798,6 +1807,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
         aadharNo: nursingStudents.aadharNo,
         gender: nursingStudents.gender,
         dob: nursingStudents.dob,
+        bloodGroup: nursingStudents.bloodGroup,
         address: nursingStudents.address,
         referrerId: nursingStudents.referrerId,
         referralAmount: nursingStudents.referralAmount,
@@ -1900,6 +1910,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
         aadharNo: z.string().nullable().optional(),
         gender: z.string().optional(),
         dob: z.string().nullable().optional(),
+        bloodGroup: z.string().nullable().optional(),
         address: z.string().nullable().optional(),
         fatherName: z.string().nullable().optional(),
         fatherPhone: z.string().nullable().optional(),
@@ -1970,6 +1981,7 @@ export const nursingRoutes = new Hono<AuthEnv>()
       .update(nursingStudents)
       .set({
         ...studentFields,
+        ...(studentFields.bloodGroup !== undefined ? { bloodGroup: studentFields.bloodGroup?.trim() || null } : {}),
         fatherAnnualIncome: studentFields.fatherAnnualIncome ?? null,
         motherAnnualIncome: studentFields.motherAnnualIncome ?? null,
         updatedAt: new Date(),

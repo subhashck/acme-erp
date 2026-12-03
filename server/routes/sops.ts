@@ -1,37 +1,172 @@
 import { Hono } from "hono";
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import fs from "fs";
 import path from "path";
 import { db, pool } from "../db/client.ts";
 import type { AuthEnv } from "../auth.ts";
-import { sops, sopCategories, sopAcknowledgements } from "../db/schema-sops.ts";
-import { jsonBody, requireAdmin, getCurrentStaff, idParam } from "./shared.ts";
-import { setupSopsDb } from "../db/setup-sops-db.ts";
+import { departments, nursingSupers, staffDepartments } from "../db/schema.ts";
+import { jsonBody, getCurrentStaff, isManagementApprover } from "./shared.ts";
+import { convertDocxBufferToPdf, InvalidDocxError } from "../services/docx-to-pdf.ts";
+import { extractSopFromBuffer } from "../services/sop-extractor.ts";
+import { deleteDocument, getDocumentStream, saveSopPdf } from "../utils/upload.ts";
 
 export const sopRoutes = new Hono<AuthEnv>();
+
+const MAX_DOCX_BYTES = 25 * 1024 * 1024; // 25 MB
 
 // ---------------------------------------------------------------------------
 // Helpers & Permissions
 // ---------------------------------------------------------------------------
 
-async function canManageSops(c: any): Promise<boolean> {
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function isNursingSupervisorRole(role?: string | null): boolean {
+  const clean = (role || "").trim().toLowerCase();
+  return (
+    clean === "nursing_supervisor" ||
+    clean === "nursing_super" ||
+    /nursing\s*super/i.test(clean)
+  );
+}
+
+export async function canManageSops(c: any): Promise<boolean> {
   const session = c.get("session");
-  const role = session?.user?.role;
-  if (role === "admin") return true;
+  if (!session?.user) return false;
+
+  const userRole = (session.user.role || "").trim().toLowerCase();
+  if (userRole === "admin" || userRole === "hr" || isNursingSupervisorRole(userRole)) {
+    return true;
+  }
 
   const currentStaff = await getCurrentStaff(c);
   if (!currentStaff) return false;
 
-  const dept = (currentStaff.departmentName || "").toUpperCase();
-  const staffRole = (currentStaff.role || "").toLowerCase();
-  return (
-    role === "hr" ||
-    staffRole === "hr" ||
-    dept === "QUALITY" ||
-    dept === "MANAGEMENT" ||
-    dept === "OPERATIONS"
+  const staffRole = (currentStaff.role || "").trim().toLowerCase();
+  if (staffRole === "admin" || staffRole === "hr" || isNursingSupervisorRole(staffRole)) {
+    return true;
+  }
+
+  // Active Nursing Supervisor / Superintendent assignment
+  const [ns] = await db
+    .select({ id: nursingSupers.id })
+    .from(nursingSupers)
+    .where(and(eq(nursingSupers.staffId, currentStaff.staffId), eq(nursingSupers.active, true)))
+    .limit(1);
+  if (ns) return true;
+
+  // Management Approver
+  if (await isManagementApprover(c)) return true;
+
+  // Quality / Management / Operations departments
+  const activeDepts = await db
+    .select({ name: departments.name })
+    .from(staffDepartments)
+    .innerJoin(departments, eq(staffDepartments.departmentId, departments.id))
+    .where(and(eq(staffDepartments.staffId, currentStaff.staffId), eq(staffDepartments.status, "Active")));
+
+  return activeDepts.some((d) => {
+    const dept = (d.name || "").trim().toUpperCase();
+    return dept === "QUALITY" || dept === "MANAGEMENT" || dept === "OPERATIONS";
+  });
+}
+
+async function generateNextSopNumber(prefix: string): Promise<string> {
+  const existing = await pool.query(
+    `SELECT sop_number FROM "sops" WHERE "sop_number" LIKE $1`,
+    [`${prefix}-%`]
   );
+  let maxNum = 0;
+  for (const row of existing.rows) {
+    const match = String(row.sop_number || "").match(/-(\d+)$/);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (!isNaN(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `${prefix}-${String(maxNum + 1).padStart(3, "0")}`;
+}
+
+function validateDocxFile(file: unknown): file is File {
+  if (!(file instanceof File) || file.size === 0) {
+    return false;
+  }
+  return /\.docx$/i.test(file.name);
+}
+
+function parseTagsInput(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((t) => String(t).trim()).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed.map((t) => String(t).trim()).filter(Boolean);
+        }
+      } catch {
+        // Fall back to comma-separated parsing
+      }
+    }
+    return trimmed
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+async function resolveSopPdfResponse(
+  c: any,
+  id: number,
+  disposition: "inline" | "attachment"
+) {
+  const sopRes = await pool.query(
+    `SELECT sop_number, title, minio_object_key, local_file_name FROM "sops" WHERE "id" = $1`,
+    [id]
+  );
+  if (sopRes.rows.length === 0) return c.json({ error: "SOP not found" }, 404);
+
+  const { sop_number, title, minio_object_key, local_file_name } = sopRes.rows[0];
+  const cleanTitle = (title || sop_number || "sop").replace(/[/\\?%*:|"<>]/g, "_");
+  const contentDisposition = `${disposition}; filename="${encodeURIComponent(`${cleanTitle}.pdf`)}"`;
+
+  // Primary storage: MinIO PDF object
+  if (minio_object_key) {
+    const docStream = await getDocumentStream(minio_object_key);
+    if (docStream) {
+      return new Response(docStream.stream as any, {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": contentDisposition,
+        },
+      });
+    }
+  }
+
+  // Fallback for locally seeded SOPs if not yet migrated to MinIO
+  if (local_file_name) {
+    const dataDir = path.resolve("data/sops");
+    const pdfCandidate = String(local_file_name).replace(/\.(docx|doc)$/i, ".pdf");
+    const pdfPath = path.join(dataDir, pdfCandidate);
+    if (fs.existsSync(pdfPath)) {
+      const pdfBuffer = fs.readFileSync(pdfPath);
+      c.header("Content-Disposition", contentDisposition);
+      c.header("Content-Type", "application/pdf");
+      c.header("Content-Length", String(pdfBuffer.length));
+      return c.body(pdfBuffer);
+    }
+  }
+
+  return c.json({ error: "PDF document not available for this SOP" }, 404);
 }
 
 // ---------------------------------------------------------------------------
@@ -80,7 +215,7 @@ sopRoutes.get("/sops/categories", async (c) => {
   if (!session?.user) return c.json({ error: "Unauthorized" }, 401);
 
   const res = await pool.query(`
-    SELECT 
+    SELECT
       c.id, c.code, c.name, c.description, c.color, c.icon, c.sort_order, c.active,
       COUNT(s.id)::int as sop_count
     FROM "sop_categories" c
@@ -153,25 +288,22 @@ sopRoutes.get("/sops", async (c) => {
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
-  // Total count query
   const countSql = `SELECT COUNT(*)::int as count FROM "sops" s ${whereClause}`;
   const totalRes = await pool.query(countSql, params);
   const totalRecords = totalRes.rows[0]?.count || 0;
 
-  // Pagination limit & offset
   let paginationSql = "";
   if (page) {
     const offset = (page - 1) * pageSize;
     paginationSql = `LIMIT ${pageSize} OFFSET ${offset}`;
   }
 
-  // Check acknowledgement by current staff member
   const currentStaffAckJoin = staffId
     ? `LEFT JOIN "sop_acknowledgements" my_ack ON my_ack.sop_id = s.id AND my_ack.staff_id = ${Number(staffId)}`
     : ``;
 
   const querySql = `
-    SELECT 
+    SELECT
       s.id,
       s.sop_number as "sopNumber",
       s.title,
@@ -186,9 +318,8 @@ sopRoutes.get("/sops", async (c) => {
       s.approved_by as "approvedBy",
       s.effective_date as "effectiveDate",
       s.review_date as "reviewDate",
-      s.drive_file_id as "driveFileId",
-      s.drive_file_name as "driveFileName",
-      s.drive_view_url as "driveViewUrl",
+      s.minio_object_key as "minioObjectKey",
+      s.original_file_name as "originalFileName",
       s.file_type as "fileType",
       s.file_size as "fileSize",
       s.local_file_name as "localFileName",
@@ -234,14 +365,13 @@ sopRoutes.get("/sops/:id", async (c) => {
   const id = parseInt(c.req.param("id") || "0", 10);
   if (isNaN(id) || id <= 0) return c.json({ error: "Invalid SOP ID" }, 400);
 
-  // Increment view count asynchronously
   pool.query(`UPDATE "sops" SET "view_count" = "view_count" + 1 WHERE "id" = $1`, [id]).catch(() => {});
 
   const currentStaff = await getCurrentStaff(c);
   const staffId = currentStaff?.staffId || null;
 
   const sopRes = await pool.query(
-    `SELECT 
+    `SELECT
       s.id,
       s.sop_number as "sopNumber",
       s.title,
@@ -257,9 +387,8 @@ sopRoutes.get("/sops/:id", async (c) => {
       s.approved_by as "approvedBy",
       s.effective_date as "effectiveDate",
       s.review_date as "reviewDate",
-      s.drive_file_id as "driveFileId",
-      s.drive_file_name as "driveFileName",
-      s.drive_view_url as "driveViewUrl",
+      s.minio_object_key as "minioObjectKey",
+      s.original_file_name as "originalFileName",
       s.file_type as "fileType",
       s.file_size as "fileSize",
       s.local_file_name as "localFileName",
@@ -281,9 +410,8 @@ sopRoutes.get("/sops/:id", async (c) => {
 
   const sop = sopRes.rows[0];
 
-  // Fetch acknowledgements
   const acksRes = await pool.query(
-    `SELECT 
+    `SELECT
       a.id,
       a.staff_id as "staffId",
       a.staff_name as "staffName",
@@ -333,11 +461,21 @@ sopRoutes.post("/sops/:id/acknowledge", async (c) => {
   const staffId = currentStaff?.staffId || null;
   const staffName = currentStaff?.name || session.user.name || "Staff Member";
   const staffCode = currentStaff?.employeeCode || null;
-  const staffDepartment = currentStaff?.departmentName || null;
-  const staffRole = currentStaff?.designationName || null;
+  const staffRole = currentStaff?.role || session.user.role || null;
+
+  let staffDepartment: string | null = null;
+  if (currentStaff?.staffId) {
+    const [deptRow] = await db
+      .select({ name: departments.name })
+      .from(staffDepartments)
+      .innerJoin(departments, eq(staffDepartments.departmentId, departments.id))
+      .where(and(eq(staffDepartments.staffId, currentStaff.staffId), eq(staffDepartments.status, "Active")))
+      .limit(1);
+    staffDepartment = deptRow?.name || null;
+  }
+
   const { remarks } = await jsonBody(c, acknowledgeBodySchema);
 
-  // Insert or update acknowledgement
   await pool.query(
     `INSERT INTO "sop_acknowledgements" (
       "sop_id", "staff_id", "staff_name", "staff_code", "staff_department", "staff_role", "version", "remarks"
@@ -348,9 +486,8 @@ sopRoutes.post("/sops/:id/acknowledge", async (c) => {
     [id, staffId, staffName, staffCode, staffDepartment, staffRole, sop.version, remarks || null]
   );
 
-  // Update counter
   await pool.query(
-    `UPDATE "sops" 
+    `UPDATE "sops"
      SET "acknowledgement_count" = (SELECT COUNT(*) FROM "sop_acknowledgements" WHERE "sop_id" = $1)
      WHERE "id" = $1`,
     [id]
@@ -360,7 +497,7 @@ sopRoutes.post("/sops/:id/acknowledge", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// 6. Download SOP Document (PDF by default, or DOCX if format=docx)
+// 6. Download & Stream SOP PDF from MinIO (with local seed fallback)
 // ---------------------------------------------------------------------------
 sopRoutes.get("/sops/:id/download", async (c) => {
   const session = c.get("session");
@@ -369,63 +506,9 @@ sopRoutes.get("/sops/:id/download", async (c) => {
   const id = parseInt(c.req.param("id") || "0", 10);
   if (isNaN(id) || id <= 0) return c.json({ error: "Invalid SOP ID" }, 400);
 
-  const format = c.req.query("format")?.toLowerCase();
-
-  const sopRes = await pool.query(
-    `SELECT sop_number, title, local_file_name, drive_file_name, file_type FROM "sops" WHERE "id" = $1`,
-    [id]
-  );
-  if (sopRes.rows.length === 0) return c.json({ error: "SOP not found" }, 404);
-
-  const { sop_number, title, local_file_name, drive_file_name } = sopRes.rows[0];
-  const targetFileName = local_file_name || drive_file_name;
-  if (!targetFileName) return c.json({ error: "No document attached to this SOP" }, 404);
-
-  const dataDir = path.resolve("data/sops");
-  const cleanTitle = (title || sop_number).replace(/[/\\?%*:|"<>]/g, "_");
-
-  // Determine file based on requested format (PDF is default)
-  if (format === "docx") {
-    const docxCandidate = targetFileName.replace(/\.doc$/i, ".docx");
-    let docxPath = path.join(dataDir, docxCandidate);
-    if (!fs.existsSync(docxPath)) docxPath = path.join(dataDir, targetFileName);
-    if (!fs.existsSync(docxPath)) return c.json({ error: "DOCX file not found" }, 404);
-
-    const buffer = fs.readFileSync(docxPath);
-    c.header("Content-Disposition", `attachment; filename="${encodeURIComponent(`${cleanTitle}.docx`)}"`);
-    c.header("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    c.header("Content-Length", String(buffer.length));
-    return c.body(buffer);
-  }
-
-  // Default: Serve PDF
-  const pdfCandidate = targetFileName.replace(/\.(docx|doc)$/i, ".pdf");
-  const pdfPath = path.join(dataDir, pdfCandidate);
-
-  if (fs.existsSync(pdfPath)) {
-    const pdfBuffer = fs.readFileSync(pdfPath);
-    c.header("Content-Disposition", `attachment; filename="${encodeURIComponent(`${cleanTitle}.pdf`)}"`);
-    c.header("Content-Type", "application/pdf");
-    c.header("Content-Length", String(pdfBuffer.length));
-    return c.body(pdfBuffer);
-  }
-
-  // Fallback to original file if PDF is missing
-  const fallbackPath = path.join(dataDir, targetFileName);
-  if (!fs.existsSync(fallbackPath)) {
-    return c.json({ error: "Document file not found on server storage" }, 404);
-  }
-
-  const fileBuffer = fs.readFileSync(fallbackPath);
-  c.header("Content-Disposition", `attachment; filename="${encodeURIComponent(targetFileName)}"`);
-  c.header("Content-Type", "application/octet-stream");
-  c.header("Content-Length", String(fileBuffer.length));
-  return c.body(fileBuffer);
+  return resolveSopPdfResponse(c, id, "attachment");
 });
 
-// ---------------------------------------------------------------------------
-// 6b. Stream PDF for In-Browser Full-Fidelity Rendering
-// ---------------------------------------------------------------------------
 sopRoutes.get("/sops/:id/pdf", async (c) => {
   const session = c.get("session");
   if (!session?.user) return c.json({ error: "Unauthorized" }, 401);
@@ -433,139 +516,157 @@ sopRoutes.get("/sops/:id/pdf", async (c) => {
   const id = parseInt(c.req.param("id") || "0", 10);
   if (isNaN(id) || id <= 0) return c.json({ error: "Invalid SOP ID" }, 400);
 
-  const sopRes = await pool.query(
-    `SELECT sop_number, title, local_file_name, drive_file_name FROM "sops" WHERE "id" = $1`,
-    [id]
-  );
-  if (sopRes.rows.length === 0) return c.json({ error: "SOP not found" }, 404);
-
-  const { sop_number, title, local_file_name, drive_file_name } = sopRes.rows[0];
-  const targetName = local_file_name || drive_file_name;
-  if (!targetName) return c.json({ error: "No document attached to this SOP" }, 404);
-
-  const dataDir = path.resolve("data/sops");
-  const pdfCandidate = targetName.replace(/\.(docx|doc)$/i, ".pdf");
-  const pdfPath = path.join(dataDir, pdfCandidate);
-
-  if (!fs.existsSync(pdfPath)) {
-    return c.json({ error: "PDF rendering not available for this document" }, 404);
-  }
-
-  const pdfBuffer = fs.readFileSync(pdfPath);
-  const cleanTitle = (title || sop_number).replace(/[/\\?%*:|"<>]/g, "_");
-  c.header("Content-Disposition", `inline; filename="${encodeURIComponent(`${cleanTitle}.pdf`)}"`);
-  c.header("Content-Type", "application/pdf");
-  c.header("Content-Length", String(pdfBuffer.length));
-  return c.body(pdfBuffer);
+  return resolveSopPdfResponse(c, id, "inline");
 });
 
 // ---------------------------------------------------------------------------
-// 6b. Stream Word DOCX Document for In-Browser Full-Fidelity Rendering
+// 7. Upload & Create New SOP (.docx -> PDF saved in MinIO)
 // ---------------------------------------------------------------------------
-sopRoutes.get("/sops/:id/file", async (c) => {
-  const session = c.get("session");
-  if (!session?.user) return c.json({ error: "Unauthorized" }, 401);
-
-  const id = parseInt(c.req.param("id") || "0", 10);
-  if (isNaN(id) || id <= 0) return c.json({ error: "Invalid SOP ID" }, 400);
-
-  const sopRes = await pool.query(
-    `SELECT local_file_name, drive_file_name, file_type FROM "sops" WHERE "id" = $1`,
-    [id]
-  );
-  if (sopRes.rows.length === 0) return c.json({ error: "SOP not found" }, 404);
-
-  const { local_file_name, drive_file_name } = sopRes.rows[0];
-  const targetName = local_file_name || drive_file_name;
-  if (!targetName) return c.json({ error: "No document attached to this SOP" }, 404);
-
-  const dataDir = path.resolve("data/sops");
-
-  // Prefer the .docx version for docx-preview rendering
-  const docxCandidate = targetName.replace(/\.doc$/i, ".docx");
-  let resolvedPath = path.join(dataDir, docxCandidate);
-  let resolvedName = docxCandidate;
-
-  if (!fs.existsSync(resolvedPath)) {
-    resolvedPath = path.join(dataDir, targetName);
-    resolvedName = targetName;
-  }
-
-  if (!fs.existsSync(resolvedPath)) {
-    return c.json({ error: "Document file not found on server storage" }, 404);
-  }
-
-  const fileBuffer = fs.readFileSync(resolvedPath);
-  c.header("Content-Disposition", `inline; filename="${encodeURIComponent(resolvedName)}"`);
-  c.header("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-  c.header("Content-Length", String(fileBuffer.length));
-  return c.body(fileBuffer);
-});
-
-// ---------------------------------------------------------------------------
-// 7. Create New SOP (Manual / Admin)
-// ---------------------------------------------------------------------------
-const createSopSchema = z.object({
-  title: z.string().min(3),
-  categoryId: z.number().int().positive(),
-  categoryName: z.string(),
-  department: z.string().optional(),
-  version: z.string().default("1.0"),
-  description: z.string().optional(),
-  content: z.string().optional(),
-  preparedBy: z.string().optional(),
-  reviewedBy: z.string().optional(),
-  approvedBy: z.string().optional(),
-  effectiveDate: z.string().optional(),
-  reviewDate: z.string().optional(),
-  tags: z.array(z.string()).default([]),
-  complianceStandards: z.string().default("NABH 5th Edition"),
-  confidentiality: z.enum(["public", "internal", "confidential"]).default("internal"),
-});
-
 sopRoutes.post("/sops", async (c) => {
   const allowed = await canManageSops(c);
-  if (!allowed) return c.json({ error: "Access denied. Quality, HR or Admin privileges required." }, 403);
+  if (!allowed) {
+    return c.json(
+      { error: "Access denied. Admin, HR, or Nursing Supervisor privileges required." },
+      403
+    );
+  }
 
   const session = c.get("session");
-  const data = await jsonBody(c, createSopSchema);
+  const contentType = c.req.header("content-type") || "";
+  if (!contentType.includes("multipart/form-data")) {
+    return c.json(
+      { error: "Multipart form upload with a .docx file is required." },
+      400
+    );
+  }
 
-  // Generate sequence code
-  const catCodeRes = await pool.query(`SELECT code FROM "sop_categories" WHERE "id" = $1`, [data.categoryId]);
-  const prefix = catCodeRes.rows[0]?.code ? `SOP-${catCodeRes.rows[0].code}` : "SOP-GEN";
-  const countRes = await pool.query(`SELECT COUNT(*)::int as count FROM "sops" WHERE "sop_number" LIKE $1`, [`${prefix}%`]);
-  const nextNum = (countRes.rows[0]?.count || 0) + 1;
-  const sopNumber = `${prefix}-${String(nextNum).padStart(3, "0")}`;
+  const body = await c.req.parseBody();
+  const fileEntry = body["file"] || body["document"];
+
+  if (!validateDocxFile(fileEntry)) {
+    return c.json(
+      { error: "Please upload a valid .docx Word document." },
+      400
+    );
+  }
+  if (fileEntry.size > MAX_DOCX_BYTES) {
+    return c.json({ error: "Uploaded .docx file exceeds the 25 MB size limit." }, 400);
+  }
+
+  const docxBuffer = Buffer.from(await fileEntry.arrayBuffer());
+
+  let pdfBuffer: Buffer;
+  try {
+    pdfBuffer = await convertDocxBufferToPdf(docxBuffer, fileEntry.name);
+  } catch (err: any) {
+    if (err instanceof InvalidDocxError) {
+      return c.json({ error: err.message }, 400);
+    }
+    console.error("[SOP Upload] DOCX to PDF conversion failed:", err);
+    return c.json({ error: "Failed to convert .docx document to PDF." }, 500);
+  }
+
+  const extracted = await extractSopFromBuffer(docxBuffer, fileEntry.name, 1);
+
+  const rawTitle = String(body["title"] ?? "").trim();
+  const title = rawTitle.length >= 3 ? rawTitle : extracted.title;
+
+  const rawCategoryId = Number(body["categoryId"]);
+  let categoryId: number | null = Number.isInteger(rawCategoryId) && rawCategoryId > 0 ? rawCategoryId : null;
+  let categoryCode = extracted.categoryCode;
+  let categoryName = String(body["categoryName"] ?? "").trim() || extracted.categoryName;
+
+  if (categoryId) {
+    const catRes = await pool.query(
+      `SELECT id, code, name FROM "sop_categories" WHERE "id" = $1`,
+      [categoryId]
+    );
+    if (catRes.rows[0]) {
+      categoryId = catRes.rows[0].id;
+      categoryCode = catRes.rows[0].code;
+      categoryName = catRes.rows[0].name;
+    }
+  } else {
+    const catRes = await pool.query(
+      `SELECT id, code, name FROM "sop_categories" WHERE "code" = $1 LIMIT 1`,
+      [categoryCode]
+    );
+    if (catRes.rows[0]) {
+      categoryId = catRes.rows[0].id;
+      categoryName = catRes.rows[0].name;
+    }
+  }
+
+  const prefix = categoryCode ? `SOP-${categoryCode}` : "SOP-GEN";
+  const sopNumber = await generateNextSopNumber(prefix);
+
+  let minioObjectKey: string;
+  try {
+    minioObjectKey = await saveSopPdf(pdfBuffer, sopNumber, fileEntry.name);
+  } catch (err: any) {
+    console.error("[MinIO] Failed to store SOP PDF:", err);
+    return c.json({ error: "Failed to save converted PDF to MinIO storage." }, 500);
+  }
+
+  const department = String(body["department"] ?? "").trim() || extracted.department || null;
+  const version = String(body["version"] ?? "").trim() || extracted.version || "1.0";
+  const statusRaw = String(body["status"] ?? "active").trim();
+  const status = ["active", "under_review", "archived", "draft"].includes(statusRaw)
+    ? statusRaw
+    : "active";
+  const description = String(body["description"] ?? "").trim() || extracted.description || null;
+  const content = String(body["content"] ?? "").trim() || extracted.content || null;
+  const preparedBy = String(body["preparedBy"] ?? "").trim() || extracted.preparedBy || null;
+  const reviewedBy = String(body["reviewedBy"] ?? "").trim() || extracted.reviewedBy || null;
+  const approvedBy = String(body["approvedBy"] ?? "").trim() || extracted.approvedBy || null;
+  const effectiveDate = String(body["effectiveDate"] ?? "").trim() || extracted.effectiveDate || null;
+  const reviewDate = String(body["reviewDate"] ?? "").trim() || extracted.reviewDate || null;
+  const parsedTags = parseTagsInput(body["tags"]);
+  const tags = parsedTags.length > 0 ? parsedTags : extracted.tags;
+  const complianceStandards =
+    String(body["complianceStandards"] ?? "").trim() || "NABH 5th Edition";
+  const confRaw = String(body["confidentiality"] ?? "internal").trim();
+  const confidentiality = ["public", "internal", "confidential"].includes(confRaw)
+    ? confRaw
+    : "internal";
+  const fileSize = formatFileSize(pdfBuffer.length);
 
   const insertRes = await pool.query(
     `INSERT INTO "sops" (
       "sop_number", "title", "category_id", "category_name", "department",
-      "version", "description", "content", "prepared_by", "reviewed_by",
-      "approved_by", "effective_date", "review_date", "tags",
-      "compliance_standards", "confidentiality", "created_by_id"
+      "version", "status", "description", "content", "prepared_by",
+      "reviewed_by", "approved_by", "effective_date", "review_date",
+      "minio_object_key", "original_file_name", "file_type", "file_size",
+      "tags", "compliance_standards", "confidentiality", "created_by_id"
     ) VALUES (
       $1, $2, $3, $4, $5,
       $6, $7, $8, $9, $10,
       $11, $12, $13, $14,
-      $15, $16, $17
-    ) RETURNING id, sop_number as "sopNumber"`,
+      $15, $16, $17, $18,
+      $19, $20, $21, $22
+    ) RETURNING id, sop_number as "sopNumber", title, minio_object_key as "minioObjectKey", file_type as "fileType", file_size as "fileSize"`,
     [
       sopNumber,
-      data.title,
-      data.categoryId,
-      data.categoryName,
-      data.department || null,
-      data.version,
-      data.description || null,
-      data.content || null,
-      data.preparedBy || null,
-      data.reviewedBy || null,
-      data.approvedBy || null,
-      data.effectiveDate || null,
-      data.reviewDate || null,
-      JSON.stringify(data.tags),
-      data.complianceStandards,
-      data.confidentiality,
+      title,
+      categoryId,
+      categoryName,
+      department,
+      version,
+      status,
+      description,
+      content,
+      preparedBy,
+      reviewedBy,
+      approvedBy,
+      effectiveDate,
+      reviewDate,
+      minioObjectKey,
+      fileEntry.name,
+      "pdf",
+      fileSize,
+      JSON.stringify(tags),
+      complianceStandards,
+      confidentiality,
       session?.user?.id || null,
     ]
   );
@@ -574,7 +675,7 @@ sopRoutes.post("/sops", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// 8. Update SOP
+// 8. Update SOP (Metadata and/or replacement .docx converted to PDF in MinIO)
 // ---------------------------------------------------------------------------
 const updateSopSchema = z.object({
   title: z.string().min(3).optional(),
@@ -597,19 +698,117 @@ const updateSopSchema = z.object({
 
 sopRoutes.put("/sops/:id", async (c) => {
   const allowed = await canManageSops(c);
-  if (!allowed) return c.json({ error: "Access denied. Quality, HR or Admin privileges required." }, 403);
+  if (!allowed) {
+    return c.json(
+      { error: "Access denied. Admin, HR, or Nursing Supervisor privileges required." },
+      403
+    );
+  }
 
   const id = parseInt(c.req.param("id") || "0", 10);
   if (isNaN(id) || id <= 0) return c.json({ error: "Invalid SOP ID" }, 400);
 
-  const data = await jsonBody(c, updateSopSchema);
-
-  const existingRes = await pool.query(`SELECT id FROM "sops" WHERE "id" = $1`, [id]);
+  const existingRes = await pool.query(
+    `SELECT id, sop_number, minio_object_key FROM "sops" WHERE "id" = $1`,
+    [id]
+  );
   if (existingRes.rows.length === 0) return c.json({ error: "SOP not found" }, 404);
+  const existing = existingRes.rows[0];
+
+  const contentType = c.req.header("content-type") || "";
+  let data: z.infer<typeof updateSopSchema> = {};
+  let newFile: File | null = null;
+
+  if (contentType.includes("multipart/form-data")) {
+    const body = await c.req.parseBody();
+    const fileEntry = body["file"] || body["document"];
+    if (fileEntry !== undefined && fileEntry !== null && fileEntry !== "") {
+      if (!validateDocxFile(fileEntry)) {
+        return c.json({ error: "Please upload a valid .docx Word document." }, 400);
+      }
+      if (fileEntry.size > MAX_DOCX_BYTES) {
+        return c.json({ error: "Uploaded .docx file exceeds the 25 MB size limit." }, 400);
+      }
+      newFile = fileEntry;
+    }
+
+    const rawObj: Record<string, any> = {};
+    for (const key of [
+      "title",
+      "categoryName",
+      "department",
+      "version",
+      "status",
+      "description",
+      "content",
+      "preparedBy",
+      "reviewedBy",
+      "approvedBy",
+      "effectiveDate",
+      "reviewDate",
+      "complianceStandards",
+      "confidentiality",
+    ]) {
+      if (body[key] !== undefined) rawObj[key] = String(body[key]);
+    }
+    if (body["categoryId"] !== undefined && String(body["categoryId"]).trim() !== "") {
+      rawObj.categoryId = Number(body["categoryId"]);
+    }
+    if (body["tags"] !== undefined) {
+      rawObj.tags = parseTagsInput(body["tags"]);
+    }
+    data = updateSopSchema.parse(rawObj);
+  } else {
+    data = await jsonBody(c, updateSopSchema);
+  }
 
   const updates: string[] = [];
   const params: any[] = [id];
   let pIdx = 2;
+
+  if (newFile) {
+    const docxBuffer = Buffer.from(await newFile.arrayBuffer());
+    let pdfBuffer: Buffer;
+    try {
+      pdfBuffer = await convertDocxBufferToPdf(docxBuffer, newFile.name);
+    } catch (err: any) {
+      if (err instanceof InvalidDocxError) {
+        return c.json({ error: err.message }, 400);
+      }
+      console.error("[SOP Update] DOCX to PDF conversion failed:", err);
+      return c.json({ error: "Failed to convert .docx document to PDF." }, 500);
+    }
+
+    const extracted = await extractSopFromBuffer(docxBuffer, newFile.name, 1);
+    let newObjectKey: string;
+    try {
+      newObjectKey = await saveSopPdf(pdfBuffer, existing.sop_number, newFile.name);
+    } catch (err: any) {
+      console.error("[MinIO] Failed to store updated SOP PDF:", err);
+      return c.json({ error: "Failed to save converted PDF to MinIO storage." }, 500);
+    }
+
+    if (existing.minio_object_key) {
+      deleteDocument(existing.minio_object_key).catch((err) => {
+        console.warn("[MinIO] Failed to clean up old SOP PDF:", err?.message || err);
+      });
+    }
+
+    updates.push(`"minio_object_key" = $${pIdx++}`);
+    params.push(newObjectKey);
+    updates.push(`"original_file_name" = $${pIdx++}`);
+    params.push(newFile.name);
+    updates.push(`"file_type" = $${pIdx++}`);
+    params.push("pdf");
+    updates.push(`"file_size" = $${pIdx++}`);
+    params.push(formatFileSize(pdfBuffer.length));
+    updates.push(`"local_file_name" = NULL`);
+
+    if (data.content === undefined) {
+      updates.push(`"content" = $${pIdx++}`);
+      params.push(extracted.content);
+    }
+  }
 
   if (data.title !== undefined) {
     updates.push(`"title" = $${pIdx++}`);
@@ -685,21 +884,33 @@ sopRoutes.put("/sops/:id", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// 9. Sync SOPs from Google Drive / Re-run setup
+// 9. Delete SOP (removes MinIO PDF object & database record)
 // ---------------------------------------------------------------------------
-sopRoutes.post("/sops/sync-drive", async (c) => {
+sopRoutes.delete("/sops/:id", async (c) => {
   const allowed = await canManageSops(c);
-  if (!allowed) return c.json({ error: "Access denied. Quality, HR or Admin privileges required." }, 403);
-
-  try {
-    await setupSopsDb();
-    const countRes = await pool.query(`SELECT COUNT(*)::int as count FROM "sops"`);
-    return c.json({
-      success: true,
-      message: "SOP documents synced and refreshed successfully.",
-      totalSops: countRes.rows[0]?.count || 0,
-    });
-  } catch (err: any) {
-    return c.json({ error: `Sync failed: ${err.message}` }, 500);
+  if (!allowed) {
+    return c.json(
+      { error: "Access denied. Admin, HR, or Nursing Supervisor privileges required." },
+      403
+    );
   }
+
+  const id = parseInt(c.req.param("id") || "0", 10);
+  if (isNaN(id) || id <= 0) return c.json({ error: "Invalid SOP ID" }, 400);
+
+  const existingRes = await pool.query(
+    `SELECT id, minio_object_key FROM "sops" WHERE "id" = $1`,
+    [id]
+  );
+  if (existingRes.rows.length === 0) return c.json({ error: "SOP not found" }, 404);
+
+  const { minio_object_key } = existingRes.rows[0];
+  if (minio_object_key) {
+    deleteDocument(minio_object_key).catch((err) => {
+      console.warn("[MinIO] Failed to delete SOP PDF:", err?.message || err);
+    });
+  }
+
+  await pool.query(`DELETE FROM "sops" WHERE "id" = $1`, [id]);
+  return c.json({ success: true, message: "SOP deleted successfully." });
 });

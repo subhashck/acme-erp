@@ -359,7 +359,7 @@ function IdCardStudioPage() {
           fatherDeceased: e.father_deceased,
           motherName: e.mother_name,
           dob: e.dob,
-          bloodGroup: e.blood_group || "A+ ve",
+          bloodGroup: e.blood_group || "",
           address: e.address || e.present_address || e.permanent_address,
           academicYear: e.academic_year || "2024",
         };

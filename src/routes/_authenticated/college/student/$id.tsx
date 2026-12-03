@@ -111,9 +111,10 @@ const generateStudentProfilePDF = (student: any) => {
   drawRow("Program Course:", student.courseName, "Academic Batch:", `${student.batchYear || "N/A"} (Sec ${student.batchSection || "A"})`);
   drawRow("Application No:", student.applicationNo || "Direct Enrol", "Admission Date:", student.admissionDate || "N/A");
   drawRow("Date of Birth:", student.dob || "N/A", "Gender:", student.gender || "Female");
+  drawRow("Blood Group:", student.bloodGroup || "N/A", "Enrollment Status:", (student.status || "active").toUpperCase());
   drawRow("Contact Phone:", student.phone || "N/A", "Email Address:", student.email || "N/A");
-  drawRow("Aadhar Number:", student.aadharNo || "N/A", "Enrollment Status:", (student.status || "active").toUpperCase());
-  drawRow("Quota Category:", (student.quotaCategory || "general").toUpperCase(), "Merit / Score:", student.entranceMeritScore ? `${student.entranceMeritScore}%` : "N/A");
+  drawRow("Aadhar Number:", student.aadharNo || "N/A", "Quota Category:", (student.quotaCategory || "general").toUpperCase());
+  drawRow("Merit / Score:", student.entranceMeritScore ? `${student.entranceMeritScore}%` : "N/A", "", "");
 
   currentY += 4;
 
@@ -595,6 +596,10 @@ function StudentProfilePage() {
                 <div className="flex justify-between items-center pt-2">
                   <span className="text-muted-foreground">Date of Birth:</span>
                   <span className="font-medium text-foreground">{student.dob || "N/A"}</span>
+                </div>
+                <div className="flex justify-between items-center pt-2">
+                  <span className="text-muted-foreground">Blood Group:</span>
+                  <span className="font-semibold text-foreground">{student.bloodGroup || "Not Specified"}</span>
                 </div>
                 <div className="flex justify-between items-center pt-2">
                   <span className="text-muted-foreground">Admission Date:</span>

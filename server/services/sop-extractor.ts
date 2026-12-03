@@ -172,8 +172,130 @@ export function classifySop(fileName: string, rawText: string): {
   };
 }
 
+function parseDocxContent(docXml: string): {
+  content: string;
+  preparedBy: string;
+  reviewedBy: string;
+  approvedBy: string;
+} {
+  let preparedBy = "Hospital Quality Team";
+  let reviewedBy = "Quality Manager / Operations Manager";
+  let approvedBy = "Medical Superintendent";
+
+  const paragraphs = docXml
+    .split(/<\/w:p>/g)
+    .map((p) => p.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim())
+    .filter((p) => p.length > 0);
+
+  const content = paragraphs.join("\n\n");
+
+  const prepMatch = content.match(/Prepared by:[\s\S]*?Name:\s*([^\n\r]+)/i);
+  if (prepMatch && prepMatch[1].trim().length < 50) {
+    preparedBy = prepMatch[1].trim();
+  }
+  const revMatch = content.match(/Reviewed by:[\s\S]*?Name:\s*([^\n\r]+)/i);
+  if (revMatch && revMatch[1].trim().length < 50) {
+    reviewedBy = revMatch[1].trim();
+  }
+  const appMatch = content.match(/Approved by:[\s\S]*?Name:\s*([^\n\r]+)/i);
+  if (appMatch && appMatch[1].trim().length < 50) {
+    approvedBy = appMatch[1].trim();
+  }
+
+  return { content, preparedBy, reviewedBy, approvedBy };
+}
+
+function buildExtractedSopData(
+  fileName: string,
+  index: number,
+  content: string,
+  signatories?: { preparedBy?: string; reviewedBy?: string; approvedBy?: string }
+): ExtractedSopData {
+  let version = "1.0";
+  if (/R\d+/i.test(fileName)) {
+    const match = fileName.match(/R(\d+)/i);
+    if (match) version = `Rev ${match[1]}`;
+  } else if (/final/i.test(fileName)) {
+    version = "1.0 (Final)";
+  }
+
+  let cleanTitle = fileName
+    .replace(/\.(docx|doc)$/i, "")
+    .replace(/_Final$/i, "")
+    .replace(/_R\d+$/i, "")
+    .replace(/^SOP\s*-\s*/i, "")
+    .replace(/^[\d.-]+\s*/, "") // remove leading numbers like 11-3.2 or 21-10.9
+    .replace(/_/g, " ")
+    .trim();
+
+  if (
+    !cleanTitle.toLowerCase().includes("sop") &&
+    !cleanTitle.toLowerCase().includes("policy") &&
+    !cleanTitle.toLowerCase().includes("protocol") &&
+    !cleanTitle.toLowerCase().includes("manual")
+  ) {
+    cleanTitle = `SOP - ${cleanTitle}`;
+  }
+
+  const { categoryCode, categoryName, department, defaultNumberPrefix, tags } = classifySop(fileName, content);
+  const sopNumber = `${defaultNumberPrefix}-${String(index).padStart(3, "0")}`;
+
+  let description = `Standard Operating Procedure for ${cleanTitle} governing institutional standards, clinical protocol, and NABH compliance at ACME Hospital.`;
+  if (content.length > 50) {
+    const firstSentences = content.slice(0, 300).replace(/\s+/g, " ").trim();
+    if (firstSentences.length > 40) {
+      description = firstSentences.length > 200 ? `${firstSentences.slice(0, 197)}...` : firstSentences;
+    }
+  }
+
+  return {
+    title: cleanTitle,
+    categoryCode,
+    categoryName,
+    department,
+    version,
+    sopNumber,
+    description,
+    content: content || `Full document "${fileName}" is archived and available for download and review.`,
+    preparedBy: signatories?.preparedBy || "Hospital Quality Team",
+    reviewedBy: signatories?.reviewedBy || "Quality Manager / Operations Manager",
+    approvedBy: signatories?.approvedBy || "Medical Superintendent",
+    effectiveDate: "2025-01-01",
+    reviewDate: "2027-01-01",
+    tags,
+  };
+}
+
 /**
- * Extracts clean text and metadata from .docx or .doc files
+ * Extracts clean text and metadata directly from an uploaded .docx buffer.
+ */
+export async function extractSopFromBuffer(
+  buffer: Buffer,
+  fileName: string,
+  index: number = 1
+): Promise<ExtractedSopData> {
+  let parsed = {
+    content: "",
+    preparedBy: "Hospital Quality Team",
+    reviewedBy: "Quality Manager / Operations Manager",
+    approvedBy: "Medical Superintendent",
+  };
+
+  try {
+    const zip = await JSZip.loadAsync(buffer);
+    const docXml = await zip.file("word/document.xml")?.async("text");
+    if (docXml) {
+      parsed = parseDocxContent(docXml);
+    }
+  } catch (e: any) {
+    console.warn(`[sop-extractor] Could not extract xml from docx buffer ${fileName}:`, e.message);
+  }
+
+  return buildExtractedSopData(fileName, index, parsed.content, parsed);
+}
+
+/**
+ * Extracts clean text and metadata from .docx or .doc files on disk
  */
 export async function extractSopFromFile(
   filePath: string,
@@ -185,53 +307,13 @@ export async function extractSopFromFile(
   const actualFilePath = !isDocx && fs.existsSync(docxCandidate) ? docxCandidate : filePath;
   const isActuallyDocx = actualFilePath.toLowerCase().endsWith(".docx");
 
-  let content = "";
-  let preparedBy = "Hospital Quality Team";
-  let reviewedBy = "Quality Manager / Operations Manager";
-  let approvedBy = "Medical Superintendent";
-  let version = "1.0";
-
-  // Check version string in filename (e.g. _R02, _Final)
-  if (/R\d+/i.test(fileName)) {
-    const match = fileName.match(/R(\d+)/i);
-    if (match) version = `Rev ${match[1]}`;
-  } else if (/final/i.test(fileName)) {
-    version = "1.0 (Final)";
+  if (isActuallyDocx && fs.existsSync(actualFilePath)) {
+    const data = fs.readFileSync(actualFilePath);
+    return extractSopFromBuffer(data, fileName, index);
   }
 
-  if (isActuallyDocx && fs.existsSync(actualFilePath)) {
-    try {
-      const data = fs.readFileSync(actualFilePath);
-      const zip = await JSZip.loadAsync(data);
-      const docXml = await zip.file("word/document.xml")?.async("text");
-      if (docXml) {
-        // Clean XML tags into structured paragraphs
-        const paragraphs = docXml
-          .split(/<\/w:p>/g)
-          .map((p) => p.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim())
-          .filter((p) => p.length > 0);
-
-        content = paragraphs.join("\n\n");
-
-        // Try extracting Signatories
-        const textLower = content.toLowerCase();
-        const prepMatch = content.match(/Prepared by:[\s\S]*?Name:\s*([^\n\r]+)/i);
-        if (prepMatch && prepMatch[1].trim().length < 50) {
-          preparedBy = prepMatch[1].trim();
-        }
-        const revMatch = content.match(/Reviewed by:[\s\S]*?Name:\s*([^\n\r]+)/i);
-        if (revMatch && revMatch[1].trim().length < 50) {
-          reviewedBy = revMatch[1].trim();
-        }
-        const appMatch = content.match(/Approved by:[\s\S]*?Name:\s*([^\n\r]+)/i);
-        if (appMatch && appMatch[1].trim().length < 50) {
-          approvedBy = appMatch[1].trim();
-        }
-      }
-    } catch (e: any) {
-      console.warn(`[sop-extractor] Could not extract xml from docx ${fileName}:`, e.message);
-    }
-  } else if (fs.existsSync(filePath)) {
+  let content = "";
+  if (fs.existsSync(filePath)) {
     // For binary .doc files, extract readable ASCII strings
     try {
       const buffer = fs.readFileSync(filePath);
@@ -255,12 +337,10 @@ export async function extractSopFromFile(
       }
       if (currentStr.trim().length > 8) asciiStrings.push(currentStr.trim());
 
-      // Filter out binary garbage
       const readable = asciiStrings
         .filter((s) => /[a-zA-Z]{3,}/.test(s) && !/^[0-9\W]+$/.test(s))
         .filter((s, idx, arr) => arr.indexOf(s) === idx);
 
-      // Stop immediately before any embedded image XMP metadata or PK zip headers
       const stopPatterns = [
         "\\iTXtXML",
         "<?xpacket",
@@ -284,50 +364,5 @@ export async function extractSopFromFile(
     }
   }
 
-  // Derive human friendly clean title
-  let cleanTitle = fileName
-    .replace(/\.(docx|doc)$/i, "")
-    .replace(/_Final$/i, "")
-    .replace(/_R\d+$/i, "")
-    .replace(/^SOP\s*-\s*/i, "")
-    .replace(/^[\d.-]+\s*/, "") // remove leading numbers like 11-3.2 or 21-10.9
-    .replace(/_/g, " ")
-    .trim();
-
-  // If title doesn't contain "SOP" or "Policy", prefix clearly
-  if (!cleanTitle.toLowerCase().includes("sop") && !cleanTitle.toLowerCase().includes("policy") && !cleanTitle.toLowerCase().includes("protocol") && !cleanTitle.toLowerCase().includes("manual")) {
-    cleanTitle = `SOP - ${cleanTitle}`;
-  }
-
-  const { categoryCode, categoryName, department, defaultNumberPrefix, tags } = classifySop(fileName, content);
-  const sopNumber = `${defaultNumberPrefix}-${String(index).padStart(3, "0")}`;
-
-  // Generate a concise description
-  let description = `Standard Operating Procedure for ${cleanTitle} governing institutional standards, clinical protocol, and NABH compliance at ACME Hospital.`;
-  if (content.length > 50) {
-    const firstSentences = content
-      .slice(0, 300)
-      .replace(/\s+/g, " ")
-      .trim();
-    if (firstSentences.length > 40) {
-      description = firstSentences.length > 200 ? `${firstSentences.slice(0, 197)}...` : firstSentences;
-    }
-  }
-
-  return {
-    title: cleanTitle,
-    categoryCode,
-    categoryName,
-    department,
-    version,
-    sopNumber,
-    description,
-    content: content || `Full document "${fileName}" is archived and available for download and review.`,
-    preparedBy,
-    reviewedBy,
-    approvedBy,
-    effectiveDate: "2025-01-01",
-    reviewDate: "2027-01-01",
-    tags,
-  };
+  return buildExtractedSopData(fileName, index, content);
 }
