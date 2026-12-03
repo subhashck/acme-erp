@@ -14,7 +14,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "db:setup-push": "tsx server/db/setup-push-db.ts",
     "db:schemas": "tsx server/db/setup-schemas.ts",
-    "db:push": "drizzle-kit push",
+    "db:push": "tsx server/db/setup-sops-db.ts --pre-push && drizzle-kit push",
     "db:setup": "tsx server/db/setup-schemas.ts && tsx server/db/setup-inventory-db.ts && tsx server/db/setup-front-office-db.ts && tsx server/db/setup-capital-db.ts && tsx server/db/setup-skill-assessment-db.ts && tsx server/db/migrate-security-deposit-opening.ts && tsx server/db/setup-push-db.ts && tsx server/db/setup-doctor-cbt-db.ts && tsx server/db/setup-acon-db.ts && tsx server/db/migrate-acon-phase2.ts && tsx server/db/setup-idcards-db.ts && tsx server/db/setup-sops-db.ts",
     "sops:setup": "tsx server/db/setup-sops-db.ts",
     "acon:setup": "tsx server/db/setup-acon-db.ts && tsx server/db/migrate-acon-phase2.ts",

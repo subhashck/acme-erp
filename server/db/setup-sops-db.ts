@@ -11,6 +11,35 @@ function formatFileSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+const SOPS_LEGACY_DRIVE_MIGRATION_SQL = `
+  -- Idempotent migration from legacy Google Drive columns to MinIO columns
+  DROP INDEX IF EXISTS "idx_sops_drive_id";
+  ALTER TABLE "sops"
+    DROP COLUMN IF EXISTS "drive_file_id",
+    DROP COLUMN IF EXISTS "drive_file_name",
+    DROP COLUMN IF EXISTS "drive_view_url";
+  ALTER TABLE "sops"
+    ADD COLUMN IF NOT EXISTS "minio_object_key" TEXT,
+    ADD COLUMN IF NOT EXISTS "original_file_name" TEXT;
+  ALTER TABLE "sops" ALTER COLUMN "file_type" SET DEFAULT 'pdf';
+  CREATE INDEX IF NOT EXISTS "idx_sops_minio_key" ON "sops" ("minio_object_key");
+`;
+
+/**
+ * Clean up legacy Google Drive columns and `idx_sops_drive_id` on an existing
+ * `sops` table before `drizzle-kit push` runs (works around a drizzle-kit bug
+ * where DROP COLUMN implicitly drops the index before a bare `DROP INDEX`).
+ */
+export async function prePushSopsMigration(): Promise<void> {
+  const res = await pool.query<{ exists: string | null }>(
+    `SELECT to_regclass('"public"."sops"')::text AS exists`
+  );
+  if (!res.rows[0]?.exists) {
+    return;
+  }
+  await pool.query(SOPS_LEGACY_DRIVE_MIGRATION_SQL);
+}
+
 export async function setupSopsDb() {
   console.log("Setting up and verifying PostgreSQL SOP schema tables...");
 
@@ -65,21 +94,11 @@ export async function setupSopsDb() {
       "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
     );
 
-    -- Idempotent migration from legacy Google Drive columns to MinIO columns
-    DROP INDEX IF EXISTS "idx_sops_drive_id";
-    ALTER TABLE "sops"
-      DROP COLUMN IF EXISTS "drive_file_id",
-      DROP COLUMN IF EXISTS "drive_file_name",
-      DROP COLUMN IF EXISTS "drive_view_url";
-    ALTER TABLE "sops"
-      ADD COLUMN IF NOT EXISTS "minio_object_key" TEXT,
-      ADD COLUMN IF NOT EXISTS "original_file_name" TEXT;
-    ALTER TABLE "sops" ALTER COLUMN "file_type" SET DEFAULT 'pdf';
+    ${SOPS_LEGACY_DRIVE_MIGRATION_SQL}
 
     CREATE INDEX IF NOT EXISTS "idx_sops_category" ON "sops" ("category_id", "category_name");
     CREATE INDEX IF NOT EXISTS "idx_sops_department" ON "sops" ("department");
     CREATE INDEX IF NOT EXISTS "idx_sops_status" ON "sops" ("status");
-    CREATE INDEX IF NOT EXISTS "idx_sops_minio_key" ON "sops" ("minio_object_key");
 
     -- 3. Create sop_acknowledgements table
     CREATE TABLE IF NOT EXISTS "sop_acknowledgements" (
@@ -305,14 +324,27 @@ export async function setupSopsDb() {
 }
 
 // Standalone execution support
-if (process.argv[1] && process.argv[1].endsWith("setup-sops-db.ts")) {
-  setupSopsDb()
-    .then(() => {
-      console.log("setupSopsDb finished successfully.");
+const isMain =
+  process.argv[1] &&
+  (process.argv[1].endsWith("setup-sops-db.ts") ||
+    process.argv[1].endsWith("setup-sops-db.js"));
+
+if (isMain) {
+  const isPrePush = process.argv.includes("--pre-push");
+  const runner = isPrePush ? prePushSopsMigration : setupSopsDb;
+  const label = isPrePush ? "prePushSopsMigration" : "setupSopsDb";
+  runner()
+    .then(async () => {
+      if (isPrePush) {
+        await pool.end();
+      } else {
+        console.log(`${label} finished successfully.`);
+      }
       process.exit(0);
     })
-    .catch((err) => {
-      console.error("setupSopsDb failed:", err);
+    .catch(async (err) => {
+      console.error(`${label} failed:`, err);
+      await pool.end().catch(() => {});
       process.exit(1);
     });
 }

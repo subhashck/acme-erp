@@ -874,7 +874,7 @@ function IdCardStudioPage() {
             </div>
 
             {/* Live Interactive Preview (4 cols) */}
-            <div className="lg:col-span-4 flex flex-col items-center justify-center p-6 bg-muted/30 rounded-xl border border-dashed border-border min-h-[460px]">
+            <div className="lg:col-span-4 flex flex-col items-center justify-center p-6 bg-muted/30 rounded-xl border border-dashed border-border min-h-115">
               {activeTemplate ? (
                 <div className="space-y-4 flex flex-col items-center w-full">
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
