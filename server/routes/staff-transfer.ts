@@ -14,12 +14,50 @@ import {
 import { aconDepartments, aconStaff } from "../db/schema-acon.ts";
 import { requireAdminOrHr } from "./shared.ts";
 
+let ensureTablePromise: Promise<void> | null = null;
+
+/** Ensures `public.staff_transfers` and its indexes exist before querying or logging transfers. */
+function ensureStaffTransfersTable(): Promise<void> {
+  if (!ensureTablePromise) {
+    ensureTablePromise = db
+      .execute(sql`
+        CREATE TABLE IF NOT EXISTS public.staff_transfers (
+          id SERIAL PRIMARY KEY,
+          transfer_type TEXT NOT NULL,
+          hospital_staff_id INTEGER,
+          college_staff_id INTEGER,
+          staff_name TEXT NOT NULL,
+          from_institution TEXT NOT NULL,
+          to_institution TEXT NOT NULL,
+          from_department TEXT,
+          to_department TEXT,
+          from_designation TEXT,
+          to_designation TEXT,
+          effectivedate TEXT NOT NULL DEFAULT CURRENT_DATE::text,
+          dual_appointment BOOLEAN NOT NULL DEFAULT FALSE,
+          remarks TEXT,
+          transferred_by TEXT,
+          created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_staff_transfers_hospital ON public.staff_transfers(hospital_staff_id);
+        CREATE INDEX IF NOT EXISTS idx_staff_transfers_college ON public.staff_transfers(college_staff_id);
+      `)
+      .then(() => undefined)
+      .catch((err) => {
+        ensureTablePromise = null;
+        throw err;
+      });
+  }
+  return ensureTablePromise;
+}
+
 export const staffTransferRoutes = new Hono<AuthEnv>()
   /**
    * GET /api/hr/transfers
    * Returns complete history of inter-institutional transfers between Acme and ACON.
    */
-  .get("/api/hr/transfers", async (c) => {
+  .get("/hr/transfers", async (c) => {
+    await ensureStaffTransfersTable();
     const rows = await db
       .select()
       .from(staffTransfers)
@@ -32,7 +70,8 @@ export const staffTransferRoutes = new Hono<AuthEnv>()
    * POST /api/hr/transfers/hospital-to-college
    * Transfers a hospital employee to the Nursing College (ACON).
    */
-  .post("/api/hr/transfers/hospital-to-college", requireAdminOrHr, async (c) => {
+  .post("/hr/transfers/hospital-to-college", requireAdminOrHr, async (c) => {
+    await ensureStaffTransfersTable();
     const session = c.get("session");
     const body = await c.req.json();
 
@@ -226,7 +265,8 @@ export const staffTransferRoutes = new Hono<AuthEnv>()
    * POST /api/hr/transfers/college-to-hospital
    * Transfers a Nursing College faculty/staff member to Acme Hospital.
    */
-  .post("/api/hr/transfers/college-to-hospital", requireAdminOrHr, async (c) => {
+  .post("/hr/transfers/college-to-hospital", requireAdminOrHr, async (c) => {
+    await ensureStaffTransfersTable();
     const session = c.get("session");
     const body = await c.req.json();
 
@@ -333,7 +373,7 @@ export const staffTransferRoutes = new Hono<AuthEnv>()
         await db.insert(staffSalaries).values({
           staffId: targetHospitalStaffId,
           staffVersion: nextVersion,
-          basicSalary: parsed.basicSalary,
+          basicSalary: String(parsed.basicSalary),
           bankName: collegeRecord.bankName || null,
           accountNumber: collegeRecord.accountNumber || null,
           ifscCode: collegeRecord.ifscCode || null,
@@ -378,7 +418,7 @@ export const staffTransferRoutes = new Hono<AuthEnv>()
       await db.insert(staffSalaries).values({
         staffId: targetHospitalStaffId,
         staffVersion: 1,
-        basicSalary: parsed.basicSalary,
+        basicSalary: String(parsed.basicSalary),
         bankName: collegeRecord.bankName || null,
         accountNumber: collegeRecord.accountNumber || null,
         ifscCode: collegeRecord.ifscCode || null,

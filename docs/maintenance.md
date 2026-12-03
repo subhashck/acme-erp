@@ -99,3 +99,41 @@ If you need to restore your MinIO volume from an automated snapshot:
 # Windows:
 .\scripts\migrate-minio-prod.ps1 -Rollback .\backups\minio_backup_<TIMESTAMP>.tar.gz
 ```
+
+### 3. Accessing Production MinIO (Console & CLI)
+
+MinIO runs in the `acme-erp-minio` container (`docker-compose.yml`), exposing:
+- **S3 API**: port `9000`
+- **Web Console**: port `9001`
+- **Bucket**: `acme-erp`
+- **Credentials** (`docker-compose.yml` defaults): `MINIO_ROOT_USER=minioadmin`, `MINIO_ROOT_PASSWORD=miniopassword`
+
+#### Option A: Web Console via SSH Tunnel (Recommended)
+Forward ports `9001` (Console) and `9000` (API) from the production VPS (`deploy@148.113.1.66`, SSH port `20019`) to your local machine:
+
+```bash
+ssh -p 20019 -L 9001:localhost:9001 -L 9000:localhost:9000 deploy@148.113.1.66
+```
+
+Keep the SSH session open and visit `http://localhost:9001` in your browser, then sign in with `minioadmin` / `miniopassword` (or your overridden `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`).
+
+*(If port `9001` is open in the VPS firewall, you can also access `http://148.113.1.66:9001` directly.)*
+
+#### Option B: CLI (`mc`) inside the Production Container
+On the VPS, run `mc` commands inside `acme-erp-minio`:
+
+```bash
+# Set/verify the local mc alias inside the container
+docker exec acme-erp-minio mc alias set local http://localhost:9000 minioadmin miniopassword
+
+# List buckets and objects
+docker exec acme-erp-minio mc ls local/
+docker exec acme-erp-minio mc ls local/acme-erp
+docker exec acme-erp-minio mc ls --recursive local/acme-erp/sops/
+
+# Check bucket disk usage
+docker exec acme-erp-minio mc du local/acme-erp
+
+# Open an interactive shell in the MinIO container
+docker exec -it acme-erp-minio sh
+```

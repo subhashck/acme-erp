@@ -101,6 +101,14 @@ function UserManagementPage() {
   const staffQuery = useRpcQuery<StaffRow[]>(["staff"], () => client.hr.staff.$get());
   const staffList = staffQuery.data ?? [];
 
+  const isStaffActive = (s: StaffRow) =>
+    s.active !== false && (s.status || "Active").trim().toLowerCase() === "active";
+
+  const activeUnlinkedStaff = React.useMemo(
+    () => staffList.filter((s) => !s.userId && isStaffActive(s)),
+    [staffList]
+  );
+
   const usersQuery = useQuery({
     queryKey: ["admin-users"],
     queryFn: async () => {
@@ -137,7 +145,11 @@ function UserManagementPage() {
     }
     
     const selectedStaff = staffList.find(s => String(s.staffId) === createSelectedStaffId);
-    if (!selectedStaff || !selectedStaff.email) {
+    if (!selectedStaff || !isStaffActive(selectedStaff)) {
+      setCreateError("Please select an active staff member");
+      return;
+    }
+    if (!selectedStaff.email) {
       setCreateError("Selected staff does not have an email address configured");
       return;
     }
@@ -536,9 +548,10 @@ function UserManagementPage() {
                   placeholder="— Select staff record —"
                   value={createSelectedStaffId}
                   onChange={setCreateSelectedStaffId}
-                  options={staffList
-                    .filter((s) => !s.userId)
-                    .map((s) => [String(s.staffId), `${s.name} (${s.email || "No Email"})`])}
+                  options={activeUnlinkedStaff.map((s) => [
+                    String(s.staffId),
+                    `${s.name} (${s.email || "No Email"})`
+                  ])}
                 />
                 <Select
                   label="System Role"
@@ -700,9 +713,10 @@ function UserManagementPage() {
                             placeholder="— Select staff record —"
                             value={selectedStaffId}
                             onChange={setSelectedStaffId}
-                            options={staffList
-                              .filter((s) => !s.userId)
-                              .map((s) => [String(s.staffId), `${s.name} (${s.employeeCode})`])}
+                            options={activeUnlinkedStaff.map((s) => [
+                              String(s.staffId),
+                              `${s.name} (${s.employeeCode})`
+                            ])}
                           />
                         </div>
                         <Button
