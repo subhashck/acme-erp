@@ -64,7 +64,7 @@ export function HrTenantToggle({ className = "", size = "default" }: HrTenantTog
             ? "bg-card text-emerald-600 dark:text-emerald-400 font-semibold shadow-xs border border-border/60"
             : "text-muted-foreground hover:text-foreground hover:bg-card/50 cursor-pointer"
         }`}
-        title="Switch to Apex College of Nursing (ACON) Faculty & Staff"
+        title="Switch to Acme College of Nursing (ACON) Faculty & Staff"
       >
         <GraduationCap className={isSmall ? "w-3 h-3" : "w-3.5 h-3.5"} />
         <span>Nursing College</span>

@@ -187,7 +187,7 @@ function StaffListContent() {
                     name: row.name,
                     institution: "hospital",
                     role: row.role,
-                    department: row.departmentName,
+                    department: row.departmentName ?? undefined,
                   });
                   setTransferOpen(true);
                 }}
@@ -269,7 +269,7 @@ function StaffListContent() {
             <Button
               variant="ghost"
               size="icon"
-              title="Transfer to Acme Hospital"
+              title="Transfer to Acme Fertility & Healthcare Center"
               onClick={() => {
                 setTransferStaff({
                   id: row.staffId,
@@ -296,7 +296,7 @@ function StaffListContent() {
       description={
         activeTenant === "hospital"
           ? "Staffing, compensation, shifts, and hospital employee records."
-          : "Apex College of Nursing (ACON) — Teaching faculty, administrative, and support staff directory."
+          : "Acme College of Nursing (ACON) — Teaching faculty, administrative, and support staff directory."
       }
       action={
         <div className="flex flex-wrap items-center gap-2.5">

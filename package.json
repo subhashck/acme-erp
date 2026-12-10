@@ -17,6 +17,7 @@
     "db:setup": "tsx server/db/setup-schemas.ts",
     "sops:setup": "tsx server/db/setup-sops-db.ts",
     "acon:setup": "tsx server/db/setup-acon-db.ts && tsx server/db/migrate-acon-phase2.ts",
+    "acr:setup": "tsx server/db/setup-acr-db.ts",
     "doctor-cbt:setup": "tsx server/db/setup-doctor-cbt-db.ts",
     "doctor-cbt:seed": "tsx server/db/seed-doctor-cbt-dev.ts",
     "db:seed": "tsx server/db/seed.ts",

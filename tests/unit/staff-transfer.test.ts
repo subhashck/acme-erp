@@ -38,8 +38,8 @@ describe("Staff Inter-Institutional Transfer System", () => {
       hospitalStaffId: hospitalStaff.id,
       collegeStaffId: null as number | null,
       staffName: hospitalStaff.name,
-      fromInstitution: "Acme Hospital",
-      toInstitution: "Apex College of Nursing",
+      fromInstitution: "Acme Fertility & Healthcare Center",
+      toInstitution: "Acme College of Nursing",
       fromDepartment: "Hospital",
       toDepartment: "Nursing College",
       fromDesignation: hospitalStaff.designation || "Staff",
@@ -88,8 +88,8 @@ describe("Staff Inter-Institutional Transfer System", () => {
       hospitalStaffId: null as number | null,
       collegeStaffId: collegeStaff.id,
       staffName: collegeStaff.name,
-      fromInstitution: "Apex College of Nursing",
-      toInstitution: "Acme Hospital",
+      fromInstitution: "Acme College of Nursing",
+      toInstitution: "Acme Fertility & Healthcare Center",
       fromDepartment: "Nursing College",
       toDepartment: payload.departmentName || "Hospital Department",
       fromDesignation: collegeStaff.designation || "Faculty",
@@ -137,8 +137,8 @@ describe("Staff Inter-Institutional Transfer System", () => {
       expect(result.collegeRecord.hospitalStaffId).toBe(101);
 
       expect(result.auditEntry.transferType).toBe("HOSPITAL_TO_COLLEGE");
-      expect(result.auditEntry.fromInstitution).toBe("Acme Hospital");
-      expect(result.auditEntry.toInstitution).toBe("Apex College of Nursing");
+      expect(result.auditEntry.fromInstitution).toBe("Acme Fertility & Healthcare Center");
+      expect(result.auditEntry.toInstitution).toBe("Acme College of Nursing");
       expect(result.auditEntry.dualAppointment).toBe(false);
     });
 
@@ -217,8 +217,8 @@ describe("Staff Inter-Institutional Transfer System", () => {
       expect(result.hospitalRecord.salary).toBe(42000);
 
       expect(result.auditEntry.transferType).toBe("COLLEGE_TO_HOSPITAL");
-      expect(result.auditEntry.fromInstitution).toBe("Apex College of Nursing");
-      expect(result.auditEntry.toInstitution).toBe("Acme Hospital");
+      expect(result.auditEntry.fromInstitution).toBe("Acme College of Nursing");
+      expect(result.auditEntry.toInstitution).toBe("Acme Fertility & Healthcare Center");
       expect(result.auditEntry.dualAppointment).toBe(false);
     });
 

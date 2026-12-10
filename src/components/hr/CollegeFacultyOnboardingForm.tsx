@@ -215,7 +215,7 @@ export function CollegeFacultyOnboardingForm({ staffId }: CollegeFacultyOnboardi
               {isEditing ? "Edit College Faculty Profile" : "Onboard College Faculty & Staff"}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Apex College of Nursing (ACON) — Statutory INC accreditation, academic rank, and allowances
+              Acme College of Nursing (ACON) — Statutory INC accreditation, academic rank, and allowances
             </p>
           </div>
         </div>
@@ -471,7 +471,7 @@ export function CollegeFacultyOnboardingForm({ staffId }: CollegeFacultyOnboardi
               Hospital Clinical Appointment Linkage
             </CardTitle>
             <CardDescription className="text-xs">
-              For faculty with dual responsibilities in ACME Hospital clinical wards
+              For faculty with dual responsibilities in Acme Fertility & Healthcare Center clinical wards
             </CardDescription>
           </CardHeader>
           <CardContent className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">

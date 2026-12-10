@@ -21,7 +21,7 @@ export interface StaffTransferInitialData {
   name: string;
   institution: "hospital" | "college";
   role?: string;
-  department?: string;
+  department?: string|null;
   salary?: number;
   hospitalStaffId?: number | null;
 }
@@ -60,8 +60,6 @@ export function StaffTransferDialog({
   const [collegeDeptId, setCollegeDeptId] = useState<string>("");
   const [designation, setDesignation] = useState("Assistant Professor");
   const [facultyType, setFacultyType] = useState<"Teaching" | "Non-Teaching" | "Administrative">("Teaching");
-  const [basicSalary, setBasicSalary] = useState("45000");
-  const [academicAllowance, setAcademicAllowance] = useState("5000");
   const [rnNumber, setRnNumber] = useState("");
   const [highestQualification, setHighestQualification] = useState("M.Sc. Nursing");
 
@@ -83,12 +81,10 @@ export function StaffTransferDialog({
         if (isNonTeachingRole) {
           setFacultyType("Administrative");
           setDesignation(initialStaff.role || "Office Assistant");
-          setAcademicAllowance("0");
           setHighestQualification("");
         } else {
           setFacultyType("Teaching");
           setDesignation(initialStaff.role || "Assistant Professor");
-          setAcademicAllowance("5000");
           setHighestQualification("M.Sc. Nursing");
         }
       }
@@ -98,7 +94,6 @@ export function StaffTransferDialog({
   const handleFacultyTypeChange = (type: "Teaching" | "Non-Teaching" | "Administrative") => {
     setFacultyType(type);
     if (type !== "Teaching") {
-      setAcademicAllowance("0");
       setRnNumber("");
       if (!highestQualification || highestQualification === "M.Sc. Nursing") {
         setHighestQualification("");
@@ -111,7 +106,6 @@ export function StaffTransferDialog({
         setCollegeDeptId(String(adminDept.id));
       }
     } else {
-      if (academicAllowance === "0") setAcademicAllowance("5000");
       if (designation === "Office Assistant" || designation === "Support Staff") {
         setDesignation("Assistant Professor");
       }
@@ -128,7 +122,6 @@ export function StaffTransferDialog({
       if (selected) {
         const isAcademic = selected.facultyType === "Teaching" || /professor|tutor|instructor/i.test(selected.designation || "");
         setHospitalRole(isAcademic ? "Staff Nurse" : (selected.designation || "Administrative Staff"));
-        if (selected.salary) setBasicSalary(String(selected.basicSalary || selected.salary));
       }
     } else {
       const selected = hospitalStaffList?.find((s: any) => String(s.staffId || s.id) === staffIdStr);
@@ -137,17 +130,14 @@ export function StaffTransferDialog({
         if (isNonTeachingRole) {
           setFacultyType("Administrative");
           setDesignation(selected.role || "Office Assistant");
-          setAcademicAllowance("0");
           setHighestQualification("");
           const adminDept = collegeDepts?.find((d: any) => d.code === "ADMIN" || /admin|office/i.test(d.name));
           if (adminDept) setCollegeDeptId(String(adminDept.id));
         } else {
           setFacultyType("Teaching");
           setDesignation(selected.role || "Assistant Professor");
-          setAcademicAllowance("5000");
           setHighestQualification("M.Sc. Nursing");
         }
-        if (selected.salary) setBasicSalary(String(selected.salary));
       }
     }
   };
@@ -214,8 +204,6 @@ export function StaffTransferDialog({
             designation,
             facultyType,
             collegeDepartmentId: collegeDeptId ? Number(collegeDeptId) : null,
-            basicSalary: Number(basicSalary) || 0,
-            academicAllowance: Number(academicAllowance) || 0,
             rnNumber: rnNumber.trim() || null,
             highestQualification: highestQualification.trim() || null,
             effectiveDate,
@@ -226,7 +214,6 @@ export function StaffTransferDialog({
             collegeStaffId: Number(selectedStaffId),
             hospitalDepartmentId: Number(hospitalDeptId),
             role: hospitalRole.trim(),
-            basicSalary: Number(basicSalary) || 0,
             effectiveDate,
             dualAppointment,
             remarks: remarks.trim() || null,
@@ -282,7 +269,7 @@ export function StaffTransferDialog({
             Staff Transfer Portal
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Transfer staff between Acme Hospital and Apex College of Nursing with automatic credential, statutory ID, and payroll link migration.
+            Transfer staff between Acme Fertility & Healthcare Center and Acme College of Nursing with automatic credential, statutory ID, and payroll link migration.
           </DialogDescription>
         </DialogHeader>
 
@@ -330,7 +317,7 @@ export function StaffTransferDialog({
               <div>
                 <span className="text-[10px] text-muted-foreground uppercase font-semibold">Source Institution</span>
                 <p className="font-bold text-xs text-foreground">
-                  {direction === "HOSPITAL_TO_COLLEGE" ? "Acme Hospital" : "Apex College of Nursing"}
+                  {direction === "HOSPITAL_TO_COLLEGE" ? "Acme Fertility & Healthcare Center" : "Acme College of Nursing"}
                 </p>
               </div>
             </div>
@@ -341,7 +328,7 @@ export function StaffTransferDialog({
               <div>
                 <span className="text-[10px] text-muted-foreground uppercase font-semibold">Target Institution</span>
                 <p className="font-bold text-xs text-teal-600 dark:text-teal-400">
-                  {direction === "HOSPITAL_TO_COLLEGE" ? "Apex College of Nursing" : "Acme Hospital"}
+                  {direction === "HOSPITAL_TO_COLLEGE" ? "Acme College of Nursing" : "Acme Fertility & Healthcare Center"}
                 </p>
               </div>
               <div className="p-2 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400">
@@ -463,55 +450,25 @@ export function StaffTransferDialog({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {facultyType === "Teaching" ? (
                 <div className="space-y-1">
-                  <label className="font-medium text-foreground">Basic Salary (₹)</label>
+                  <label className="font-medium text-foreground">INC / State RN No.</label>
                   <Input
-                    type="number"
-                    value={basicSalary}
-                    onChange={(e) => setBasicSalary(e.target.value)}
+                    value={rnNumber}
+                    onChange={(e) => setRnNumber(e.target.value)}
+                    placeholder="e.g. MN-RN-1234"
                   />
                 </div>
-                {facultyType === "Teaching" ? (
-                  <div className="space-y-1">
-                    <label className="font-medium text-foreground">Academic Allowance (₹)</label>
-                    <Input
-                      type="number"
-                      value={academicAllowance}
-                      onChange={(e) => setAcademicAllowance(e.target.value)}
-                    />
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    <label className="font-medium text-foreground">Special / Duty Allowance (₹)</label>
-                    <Input
-                      type="number"
-                      value={academicAllowance}
-                      onChange={(e) => setAcademicAllowance(e.target.value)}
-                      placeholder="0"
-                    />
-                  </div>
-                )}
-                {facultyType === "Teaching" ? (
-                  <div className="space-y-1">
-                    <label className="font-medium text-foreground">INC / State RN No.</label>
-                    <Input
-                      value={rnNumber}
-                      onChange={(e) => setRnNumber(e.target.value)}
-                      placeholder="e.g. MN-RN-1234"
-                    />
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    <label className="font-medium text-foreground">INC / RN No. (Optional)</label>
-                    <Input
-                      value={rnNumber}
-                      onChange={(e) => setRnNumber(e.target.value)}
-                      placeholder="Optional"
-                    />
-                  </div>
-                )}
-              </div>
+              ) : (
+                <div className="space-y-1">
+                  <label className="font-medium text-foreground">INC / RN No. (Optional)</label>
+                  <Input
+                    value={rnNumber}
+                    onChange={(e) => setRnNumber(e.target.value)}
+                    placeholder="Optional"
+                  />
+                </div>
+              )}
             </div>
           ) : (
             <div className="space-y-3 pt-1 border-t border-border/60">
@@ -544,17 +501,6 @@ export function StaffTransferDialog({
                     onChange={(e) => setHospitalRole(e.target.value)}
                     placeholder="e.g. Nursing Superintendent / Staff Nurse"
                     required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-medium text-foreground">Monthly Basic Salary (₹)</label>
-                  <Input
-                    type="number"
-                    value={basicSalary}
-                    onChange={(e) => setBasicSalary(e.target.value)}
                   />
                 </div>
               </div>
@@ -597,7 +543,7 @@ export function StaffTransferDialog({
                 Retain Active Status in Source Institution (Dual Appointment)
               </label>
               <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80 pl-6">
-                If checked, employee remains active in both Acme Hospital and Apex College of Nursing (e.g. Clinical Nursing Staff actively teaching skill labs in College). If unchecked, the employee is marked as Resigned/Transferred in the source institution.
+                If checked, employee remains active in both Acme Fertility & Healthcare Center and Acme College of Nursing (e.g. Clinical Nursing Staff actively teaching skill labs in College). If unchecked, the employee is marked as Resigned/Transferred in the source institution.
               </p>
             </div>
           </div>

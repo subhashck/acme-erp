@@ -179,6 +179,12 @@ export function CardSideView({
       (!isAconStudent && Boolean(config.background?.useCustomBackground || config.background?.frontImageUrl)));
 
   const isLandscape = (isAconStudent || isAcmeStaff) ? false : orientation === "landscape";
+  const hasLandscapeCustomFrontBg =
+    isLandscape &&
+    Boolean(config.background?.frontImageUrl && config.background?.useCustomBackground !== false);
+  const hasLandscapeCustomBackBg =
+    isLandscape &&
+    Boolean(config.background?.backImageUrl && config.background?.useCustomBackground !== false);
   const primaryColor = config.theme?.primaryColor || (isAconStudent ? "#2f3e83" : isAcmeStaff ? "#008751" : "#0284c7");
   const secondaryColor = config.theme?.secondaryColor || (isAconStudent ? "#b8c8f5" : isAcmeStaff ? "#f39200" : "#0f172a");
 
@@ -271,7 +277,7 @@ export function CardSideView({
               <div
                 style={{ width: `${Math.round(opts.lineBaseW * scale)}px` }}
                 className={`mb-0.5 ${
-                  opts.isWhiteTheme ? "border-b border-white/80" : "border-b-2 border-slate-400"
+                  opts.isWhiteTheme ? "border-b border-white/80" : "border-b border-black"
                 }`}
               />
             )
@@ -283,7 +289,7 @@ export function CardSideView({
             className={
               opts.isWhiteTheme
                 ? "font-serif font-medium text-white tracking-wide leading-none drop-shadow-xs"
-                : "font-semibold text-slate-800 tracking-wide leading-none"
+                : "font-semibold text-black tracking-wide leading-none"
             }
           >
             {config.signature?.label || opts.defaultLabel}
@@ -312,16 +318,10 @@ export function CardSideView({
         onSnapChange={setIsCenterSnapped}
         className="w-[92%] text-center flex justify-center"
       >
-        <div
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[7.5px] leading-tight select-none ${
-            isWhiteTheme
-              ? "text-white drop-shadow-xs"
-              : "bg-white/95 text-slate-800 border border-slate-200/80 shadow-2xs"
-          }`}
-        >
-          <Phone className={`w-2.5 h-2.5 shrink-0 ${isWhiteTheme ? "text-white" : "text-[#008751]"}`} />
+        <div className="inline-flex items-center gap-1 px-1 py-0.5 text-[7.5px] leading-tight select-none text-white drop-shadow-xs">
+          <Phone className="w-2.5 h-2.5 shrink-0 text-white" />
           {label && (
-            <span className={`font-semibold ${isWhiteTheme ? "text-white/90" : "text-slate-600"}`}>
+            <span className="font-semibold text-white/90">
               {label}:
             </span>
           )}
@@ -690,36 +690,53 @@ export function CardSideView({
         ) : (
           /* STANDARD STAFF FRONT */
           <div className="relative flex flex-col h-full justify-between">
-            {/* Header Banner */}
-            <div
-              style={{ backgroundColor: primaryColor }}
-              className="px-2.5 py-2 text-white text-center shadow-sm relative"
-            >
-              <div
-                style={{ backgroundColor: secondaryColor }}
-                className="absolute -bottom-1 left-0 right-0 h-1"
+            {hasLandscapeCustomFrontBg && config.background?.frontImageUrl && (
+              <img
+                src={config.background.frontImageUrl}
+                alt="Card Front Background"
+                className="absolute inset-0 w-full h-full object-fill pointer-events-none select-none z-0"
               />
-              <h4 className="text-[10.5px] font-bold tracking-tight leading-tight uppercase">
-                {config.header?.institutionTitle || "ACME HEALTHCARE"}
-              </h4>
-              {config.header?.institutionSubtitle && (
-                <p className="text-[7.5px] text-white/90 leading-tight truncate">
-                  {config.header.institutionSubtitle}
-                </p>
-              )}
-              {config.header?.affiliationText && (
-                <p className="text-[6.5px] text-white/80 italic leading-tight truncate">
-                  {config.header.affiliationText}
-                </p>
-              )}
-            </div>
+            )}
+
+            {/* Header Banner (hidden when custom landscape artwork provides the header) */}
+            {!hasLandscapeCustomFrontBg && (
+              <div
+                style={{ backgroundColor: primaryColor }}
+                className="px-2.5 py-2 text-white text-center shadow-sm relative z-10"
+              >
+                <div
+                  style={{ backgroundColor: secondaryColor }}
+                  className="absolute -bottom-1 left-0 right-0 h-1"
+                />
+                <h4 className="text-[10.5px] font-bold tracking-tight leading-tight uppercase">
+                  {config.header?.institutionTitle || "ACME HEALTHCARE"}
+                </h4>
+                {config.header?.institutionSubtitle && (
+                  <p className="text-[7.5px] text-white/90 leading-tight truncate">
+                    {config.header.institutionSubtitle}
+                  </p>
+                )}
+                {config.header?.affiliationText && (
+                  <p className="text-[6.5px] text-white/80 italic leading-tight truncate">
+                    {config.header.affiliationText}
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Middle Content */}
             {isLandscape ? (
-              <div className="flex items-center gap-3 p-3 flex-1 relative">
+              <div
+                className={`flex items-center gap-3 flex-1 relative z-10 ${
+                  hasLandscapeCustomFrontBg ? "px-3.5 pt-15 pb-7" : "p-3"
+                }`}
+              >
                 {(() => {
-                  const photoY = config.positions?.photo?.y ?? 26;
+                  const photoY = config.positions?.photo?.y ?? (hasLandscapeCustomFrontBg ? 32 : 26);
                   const photoX = config.positions?.photo?.x ?? 6;
+                  const photoScale = (config.photo?.scale ?? 100) / 100;
+                  const photoW = Math.round((hasLandscapeCustomFrontBg ? 68 : 72) * photoScale);
+                  const photoH = Math.round((hasLandscapeCustomFrontBg ? 84 : 92) * photoScale);
                   return (
                     <div
                       style={{
@@ -729,7 +746,10 @@ export function CardSideView({
                       }}
                       className="pointer-events-none select-none z-20"
                     >
-                      <div className="w-18 h-23 rounded-lg border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shrink-0">
+                      <div
+                        style={{ width: `${photoW}px`, height: `${photoH}px` }}
+                        className="rounded-lg border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shrink-0 shadow-xs"
+                      >
                         <img
                           src={card.photoUrl || "/templates/generic-avatar.png"}
                           alt={card.name}
@@ -740,7 +760,12 @@ export function CardSideView({
                   );
                 })()}
 
-                <div className="flex-1 min-w-0 space-y-1 text-[9px] pl-20.5">
+                <div
+                  style={{
+                    paddingLeft: `${Math.round((hasLandscapeCustomFrontBg ? 68 : 72) * ((config.photo?.scale ?? 100) / 100) + 12)}px`,
+                  }}
+                  className="flex-1 min-w-0 space-y-1 text-[9px]"
+                >
                   <h3 className="font-bold text-xs text-slate-900 truncate leading-tight uppercase">
                     {card.name}
                   </h3>
@@ -750,11 +775,6 @@ export function CardSideView({
                     <span className="bg-slate-100 px-1.5 py-0.5 rounded font-semibold text-slate-700">
                       {card.code}
                     </span>
-                    {card.bloodGroup && (
-                      <span className="text-red-600 font-bold bg-red-50 px-1 py-0.5 rounded border border-red-200">
-                        {card.bloodGroup}
-                      </span>
-                    )}
                   </div>
                 </div>
 
@@ -792,6 +812,9 @@ export function CardSideView({
                 {(() => {
                   const photoY = config.positions?.photo?.y ?? 24;
                   const photoX = config.positions?.photo?.x ?? 50;
+                  const photoScale = (config.photo?.scale ?? 100) / 100;
+                  const photoW = Math.round(84 * photoScale);
+                  const photoH = Math.round(106 * photoScale);
                   return (
                     <div
                       style={{
@@ -802,7 +825,10 @@ export function CardSideView({
                       }}
                       className="pointer-events-none select-none z-20"
                     >
-                      <div className="w-21 h-26.5 rounded-xl border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shadow-xs mb-2">
+                      <div
+                        style={{ width: `${photoW}px`, height: `${photoH}px` }}
+                        className="rounded-xl border-2 border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center shadow-xs mb-2"
+                      >
                         <img
                           src={card.photoUrl || "/templates/generic-avatar.png"}
                           alt={card.name}
@@ -1190,15 +1216,29 @@ export function CardSideView({
           </div>
         ) : (
           /* STANDARD STAFF BACK */
-          <div className="relative flex flex-col h-full justify-between p-2.5">
-            {/* Top Bar */}
-            <div
-              style={{ backgroundColor: secondaryColor }}
-              className="-mx-2.5 -mt-2.5 h-2 w-[calc(100%+20px)] mb-1.5"
-            />
+          <div
+            className={`relative flex flex-col h-full justify-between ${
+              hasLandscapeCustomBackBg ? "px-4 pt-9 pb-11" : "p-2.5"
+            }`}
+          >
+            {hasLandscapeCustomBackBg && config.background?.backImageUrl && (
+              <img
+                src={config.background.backImageUrl}
+                alt="Card Back Background"
+                className="absolute inset-0 w-full h-full object-fill pointer-events-none select-none z-0"
+              />
+            )}
+
+            {/* Top Bar (hidden when custom landscape artwork is active) */}
+            {!hasLandscapeCustomBackBg && (
+              <div
+                style={{ backgroundColor: secondaryColor }}
+                className="-mx-2.5 -mt-2.5 h-2 w-[calc(100%+20px)] mb-1.5 relative z-10"
+              />
+            )}
 
             {/* Info Grid */}
-            <div className="space-y-1 text-[8.5px] leading-tight">
+            <div className="space-y-0.5 text-[8px] leading-tight relative z-10">
               {card.bloodGroup && (
                 <div className="flex justify-between border-b border-slate-100 pb-0.5">
                   <span className="font-semibold text-slate-500">Blood Group:</span>
@@ -1211,16 +1251,22 @@ export function CardSideView({
                   <span className="font-mono text-slate-800">{card.emergencyContact}</span>
                 </div>
               )}
-              {card.issueDate && (
-                <div className="flex justify-between border-b border-slate-100 pb-0.5">
-                  <span className="font-semibold text-slate-500">Issued On:</span>
-                  <span className="text-slate-800">{formatDateDdMonYyyy(card.issueDate)}</span>
+              {card.address && (
+                <div className="flex justify-between gap-2 border-b border-slate-100 pb-0.5">
+                  <span className="font-semibold text-slate-500 shrink-0">Address:</span>
+                  <span className="text-slate-800 text-right line-clamp-2 leading-tight">{card.address}</span>
                 </div>
               )}
-              {card.validUntil && (
-                <div className="flex justify-between border-b border-slate-100 pb-0.5">
-                  <span className="font-semibold text-slate-500">Valid Upto:</span>
-                  <span className="text-slate-800">{formatDateDdMonYyyy(card.validUntil)}</span>
+              {(card.issueDate || card.validUntil) && (
+                <div className="flex justify-between gap-2 border-b border-slate-100 pb-0.5">
+                  <span className="font-semibold text-slate-500 shrink-0">Validity:</span>
+                  <span className="text-slate-800 text-right">
+                    {card.issueDate && card.validUntil
+                      ? `${formatDateDdMonYyyy(card.issueDate)} to ${formatDateDdMonYyyy(card.validUntil)}`
+                      : card.issueDate
+                        ? `From ${formatDateDdMonYyyy(card.issueDate)}`
+                        : `Upto ${formatDateDdMonYyyy(card.validUntil)}`}
+                  </span>
                 </div>
               )}
               <div className="flex justify-between border-b border-slate-100 pb-0.5">
@@ -1231,12 +1277,12 @@ export function CardSideView({
 
             {/* Terms & Return Address for Staff */}
             {(config.termsText || config.returnAddress) && (
-              <div className="my-1.5 p-1.5 bg-slate-50/90 rounded border border-slate-100 text-[6.5px] text-slate-600 leading-tight select-none">
+              <div className="my-1 p-1.5 bg-slate-50/90 rounded border border-slate-100 text-[6px] text-slate-600 leading-tight select-none relative z-10">
                 {config.termsText && (
-                  <div className="line-clamp-3 text-justify">{config.termsText}</div>
+                  <div className="line-clamp-2 text-justify">{config.termsText}</div>
                 )}
                 {config.returnAddress && (
-                  <div className="text-[6px] text-slate-400 mt-0.5">
+                  <div className="text-[5.5px] text-slate-400 mt-0.5 truncate">
                     Return to: {config.returnAddress}
                   </div>
                 )}
@@ -1244,7 +1290,7 @@ export function CardSideView({
             )}
 
             {/* QR Code & Authorized Signatory Container */}
-            <div className="flex items-end justify-between border-t border-slate-100 pt-2 mt-auto">
+            <div className="flex items-end justify-between border-t border-slate-100 pt-1.5 mt-auto relative z-10">
               <div className="flex flex-col items-center">
                 <div className="w-13 h-13 bg-white p-0.5 rounded border border-slate-200">
                   {qrDataUrl ? (
@@ -1253,7 +1299,7 @@ export function CardSideView({
                     <QrIcon className="w-full h-full text-slate-400" />
                   )}
                 </div>
-                <span className="text-[6.5px] text-slate-400 mt-0.5">Scan to verify</span>
+                <span className="text-[6.5px] text-black font-medium mt-0.5">Scan to verify</span>
               </div>
 
               {/* Authorized Signatory Block */}
@@ -1281,7 +1327,7 @@ export function CardSideView({
                         style={{
                           width: `${Math.round(112 * ((config.signature?.scale ?? 100) / 100))}px`,
                         }}
-                        className="border-b-2 border-slate-400 mb-0.5"
+                        className="border-b border-black mb-0.5"
                       />
                     )
                   )}
@@ -1289,22 +1335,24 @@ export function CardSideView({
                     style={{
                       fontSize: `${(8 * Math.max(0.75, Math.min(1.4, (config.signature?.scale ?? 100) / 100))).toFixed(1)}px`,
                     }}
-                    className="font-bold text-slate-800 leading-none block"
+                    className="font-bold text-black leading-none block"
                   >
                     {config.signature?.label || "Authorized Signatory"}
                   </span>
-                  <span className="text-[6.5px] text-slate-400 font-medium leading-tight block">
+                  <span className="text-[6.5px] text-black font-medium leading-tight block">
                     Authorized Signatory
                   </span>
                 </div>
               )}
             </div>
 
-            {/* Bottom Bar */}
-            <div
-              style={{ backgroundColor: primaryColor }}
-              className="-mx-2.5 -mb-2.5 h-1.5 w-[calc(100%+20px)] mt-1.5"
-            />
+            {/* Bottom Bar (hidden when custom landscape artwork is active) */}
+            {!hasLandscapeCustomBackBg && (
+              <div
+                style={{ backgroundColor: primaryColor }}
+                className="-mx-2.5 -mb-2.5 h-1.5 w-[calc(100%+20px)] mt-1.5 relative z-10"
+              />
+            )}
 
             {/* Optional Hospital Contact No. (if placed on back) */}
             {renderDraggableHospitalContact("back")}

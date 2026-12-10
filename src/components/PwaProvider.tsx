@@ -15,16 +15,25 @@ const InstallContext = createContext<{ available: boolean; nativePrompt: boolean
   install: () => {}
 });
 
-export function PwaInstallButton({ className }: { className?: string } = {}) {
-  const { available, nativePrompt, install } = useContext(InstallContext);
+export function PwaInstallButton({
+  className,
+  onClick,
+}: {
+  className?: string;
+  onClick?: () => void;
+} = {}) {
+  const { available, install } = useContext(InstallContext);
   if (!available) return null;
   return (
     <Button
       variant="outline"
       className={cn("hidden sm:inline-flex min-h-9 h-9 print:hidden text-xs", className)}
-      onClick={install}
+      onClick={() => {
+        onClick?.();
+        install();
+      }}
     >
-      <Download size={15} aria-hidden="true" /> {nativePrompt ? "Install app" : "How to install"}
+      <Download size={15} aria-hidden="true" /> Install app
     </Button>
   );
 }

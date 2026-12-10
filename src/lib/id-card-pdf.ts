@@ -310,17 +310,7 @@ function drawHospitalContactBlock(
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(4.8);
-  const textW = doc.getTextWidth(displayText);
-
-  if (!isWhiteTheme) {
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(226, 232, 240);
-    doc.setLineWidth(0.2);
-    doc.roundedRect(posX - textW / 2 - 1.8, posY - 2.3, textW + 3.6, 3.2, 1.4, 1.4, "FD");
-    doc.setTextColor(15, 23, 42);
-  } else {
-    doc.setTextColor(255, 255, 255);
-  }
+  doc.setTextColor(255, 255, 255);
 
   doc.text(displayText, posX, posY, { align: "center" });
 }
@@ -1132,6 +1122,10 @@ export async function renderCardFront(
     return await renderAcmeStaffCardFront(doc, card, config, originX, originY);
   }
 
+  const hasLandscapeCustomFrontBg =
+    effectiveLandscape &&
+    Boolean(config.background?.frontImageUrl && config.background?.useCustomBackground !== false);
+
   const [primaryR, primaryG, primaryB] = hexToRgb(config.theme.primaryColor || "#0284c7");
   const [secondaryR, secondaryG, secondaryB] = hexToRgb(config.theme.secondaryColor || "#0f172a");
 
@@ -1139,36 +1133,55 @@ export async function renderCardFront(
   doc.setFillColor(255, 255, 255);
   doc.rect(originX, originY, w, h, "F");
 
-  // 2. Header Banner
-  const headerHeight = isLandscape ? 14 : 17;
-  doc.setFillColor(primaryR, primaryG, primaryB);
-  doc.rect(originX, originY, w, headerHeight, "F");
-
-  // Decorative stripe
-  doc.setFillColor(secondaryR, secondaryG, secondaryB);
-  doc.rect(originX, originY + headerHeight, w, 1.2, "F");
-
-  // Header Title
-  doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(isLandscape ? 8.5 : 8);
-  doc.text(config.header.institutionTitle || "ACME HEALTHCARE", originX + w / 2, originY + 5.5, { align: "center" });
-
-  if (config.header.institutionSubtitle) {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(5.5);
-    doc.text(config.header.institutionSubtitle, originX + w / 2, originY + 9.5, { align: "center" });
+  let drewCustomFrontBg = false;
+  if (hasLandscapeCustomFrontBg && config.background?.frontImageUrl) {
+    const bgData = await loadImageDataUrl(config.background.frontImageUrl);
+    if (bgData) {
+      try {
+        doc.addImage(bgData, "JPEG", originX, originY, w, h);
+        drewCustomFrontBg = true;
+      } catch {
+        try {
+          doc.addImage(bgData, "PNG", originX, originY, w, h);
+          drewCustomFrontBg = true;
+        } catch {}
+      }
+    }
   }
 
-  if (config.header.affiliationText) {
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(4.8);
-    doc.text(config.header.affiliationText, originX + w / 2, originY + 13, { align: "center" });
+  // 2. Header Banner (skip when custom landscape artwork provides the header)
+  const headerHeight = isLandscape ? (drewCustomFrontBg ? 13 : 14) : 17;
+  if (!drewCustomFrontBg) {
+    doc.setFillColor(primaryR, primaryG, primaryB);
+    doc.rect(originX, originY, w, headerHeight, "F");
+
+    // Decorative stripe
+    doc.setFillColor(secondaryR, secondaryG, secondaryB);
+    doc.rect(originX, originY + headerHeight, w, 1.2, "F");
+
+    // Header Title
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(isLandscape ? 8.5 : 8);
+    doc.text(config.header.institutionTitle || "ACME HEALTHCARE", originX + w / 2, originY + 5.5, { align: "center" });
+
+    if (config.header.institutionSubtitle) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(5.5);
+      doc.text(config.header.institutionSubtitle, originX + w / 2, originY + 9.5, { align: "center" });
+    }
+
+    if (config.header.affiliationText) {
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(4.8);
+      doc.text(config.header.affiliationText, originX + w / 2, originY + 13, { align: "center" });
+    }
   }
 
   // 3. Photograph Frame
-  let photoWidth = isLandscape ? 22 : 24;
-  let photoHeight = isLandscape ? 27.5 : 30;
+  const photoScale = (config.photo?.scale ?? 100) / 100;
+  let photoWidth = (isLandscape ? 22 : 24) * photoScale;
+  let photoHeight = (isLandscape ? 27.5 : 30) * photoScale;
   let photoX = isLandscape ? originX + 6 : originX + (w - photoWidth) / 2;
   let photoY = isLandscape ? originY + headerHeight + 5 : originY + headerHeight + 3.5;
 
@@ -1205,7 +1218,7 @@ export async function renderCardFront(
   // 4. Details / Typography
   if (isLandscape) {
     // Landscape text on the right side
-    const textStartX = originX + 32;
+    const textStartX = Math.max(originX + 32, photoX + photoWidth + 4);
     let currY = originY + headerHeight + 7;
 
     doc.setTextColor(secondaryR, secondaryG, secondaryB);
@@ -1327,9 +1340,11 @@ export async function renderCardFront(
     }
   }
 
-  // Bottom color accent line
-  doc.setFillColor(primaryR, primaryG, primaryB);
-  doc.rect(originX, originY + h - 1.5, w, 1.5, "F");
+  // Bottom color accent line (skip when custom landscape artwork is drawn)
+  if (!drewCustomFrontBg) {
+    doc.setFillColor(primaryR, primaryG, primaryB);
+    doc.rect(originX, originY + h - 1.5, w, 1.5, "F");
+  }
 
   // Optional Hospital Contact No. (if placed on front)
   drawHospitalContactBlock(doc, config, originX, originY, w, h, "front", false);
@@ -1365,6 +1380,10 @@ export async function renderCardBack(
     return await renderAcmeStaffCardBack(doc, card, config, originX, originY);
   }
 
+  const hasLandscapeCustomBackBg =
+    effectiveLandscape &&
+    Boolean(config.background?.backImageUrl && config.background?.useCustomBackground !== false);
+
   const [primaryR, primaryG, primaryB] = hexToRgb(config.theme.primaryColor || "#0284c7");
   const [secondaryR, secondaryG, secondaryB] = hexToRgb(config.theme.secondaryColor || "#0f172a");
 
@@ -1372,10 +1391,28 @@ export async function renderCardBack(
   doc.setFillColor(255, 255, 255);
   doc.rect(originX, originY, w, h, "F");
 
-  // 2. Top Banner
-  const topBannerHeight = 4;
-  doc.setFillColor(secondaryR, secondaryG, secondaryB);
-  doc.rect(originX, originY, w, topBannerHeight, "F");
+  let drewCustomBackBg = false;
+  if (hasLandscapeCustomBackBg && config.background?.backImageUrl) {
+    const bgData = await loadImageDataUrl(config.background.backImageUrl);
+    if (bgData) {
+      try {
+        doc.addImage(bgData, "JPEG", originX, originY, w, h);
+        drewCustomBackBg = true;
+      } catch {
+        try {
+          doc.addImage(bgData, "PNG", originX, originY, w, h);
+          drewCustomBackBg = true;
+        } catch {}
+      }
+    }
+  }
+
+  // 2. Top Banner (skip when custom landscape artwork is active)
+  const topBannerHeight = drewCustomBackBg ? 7.5 : 4;
+  if (!drewCustomBackBg) {
+    doc.setFillColor(secondaryR, secondaryG, secondaryB);
+    doc.rect(originX, originY, w, topBannerHeight, "F");
+  }
 
   // 3. Information Fields
   let currY = originY + topBannerHeight + 5;
@@ -1384,19 +1421,30 @@ export async function renderCardBack(
 
   const drawRow = (label: string, value: string | undefined | null) => {
     if (!value) return;
+    const valueX = originX + (isLandscape ? 28 : 24);
+    const maxW = originX + w - 5 - valueX;
     doc.setFont("helvetica", "bold");
     doc.setTextColor(71, 85, 105);
     doc.text(`${label}:`, originX + 5, currY);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(15, 23, 42);
-    doc.text(value, originX + (isLandscape ? 28 : 24), currY);
-    currY += 3.5;
+    const lines = doc.splitTextToSize(value, maxW).slice(0, 2);
+    doc.text(lines, valueX, currY);
+    currY += lines.length > 1 ? lines.length * 2.6 + 1.2 : 3.5;
   };
 
   if (card.bloodGroup) drawRow("Blood Group", card.bloodGroup);
   if (card.emergencyContact) drawRow("Emergency Contact", card.emergencyContact);
-  if (card.issueDate) drawRow("Issue Date", formatDateDdMonYyyy(card.issueDate));
-  if (card.validUntil) drawRow("Valid Until", formatDateDdMonYyyy(card.validUntil));
+  if (card.address) drawRow("Address", card.address);
+  if (card.issueDate || card.validUntil) {
+    const validityValue =
+      card.issueDate && card.validUntil
+        ? `${formatDateDdMonYyyy(card.issueDate)} to ${formatDateDdMonYyyy(card.validUntil)}`
+        : card.issueDate
+          ? `From ${formatDateDdMonYyyy(card.issueDate)}`
+          : `Upto ${formatDateDdMonYyyy(card.validUntil)}`;
+    drawRow("Validity", validityValue);
+  }
   drawRow("Card Serial", card.cardSerialNo);
 
   // 4. Terms of Use (Optional based on config.termsEnabled)
@@ -1413,9 +1461,9 @@ export async function renderCardBack(
   }
 
   // 5. Verification QR Code & Authorized Signature
-  const qrSize = isLandscape ? 16 : 17;
+  const qrSize = isLandscape ? (drewCustomBackBg ? 12 : 16) : 17;
   const qrX = originX + 5;
-  const qrY = originY + h - qrSize - 4;
+  const qrY = originY + h - qrSize - (drewCustomBackBg ? 9.5 : 4);
 
   const verifyUrl = card.qrVerifyToken
     ? (typeof window !== "undefined"
@@ -1433,14 +1481,14 @@ export async function renderCardBack(
   // QR Label
   doc.setFont("helvetica", "normal");
   doc.setFontSize(4);
-  doc.setTextColor(100, 116, 139);
+  doc.setTextColor(0, 0, 0);
   doc.text("Scan to verify", qrX + qrSize / 2, originY + h - 2, { align: "center" });
 
   // Signature Block (Right side) - Separate size & scale adjustment
   if (config.signature?.enabled !== false && (config.signature?.side || "back") === "back") {
     const scale = (config.signature?.scale ?? 100) / 100;
     const signX = originX + w - 5;
-    const signY = originY + h - 5;
+    const signY = originY + h - (drewCustomBackBg ? 9.5 : 5);
     const imgW = 32 * scale;
     const imgH = 8 * scale;
     const lineW = 36 * scale;
@@ -1460,20 +1508,22 @@ export async function renderCardBack(
 
     if (config.signature?.showLine !== false) {
       // Signature line
-      doc.setDrawColor(148, 163, 184);
+      doc.setDrawColor(0, 0, 0);
       doc.setLineWidth(0.35);
       doc.line(signX - lineW, signY - 0.8, signX, signY - 0.8);
     }
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(Math.max(4.5, Math.min(8, 6 * scale)));
-    doc.setTextColor(15, 23, 42);
+    doc.setTextColor(0, 0, 0);
     doc.text(config.signature?.label || "Authorized Signatory", signX, signY + 0.8, { align: "right" });
   }
 
-  // Bottom colored line
-  doc.setFillColor(primaryR, primaryG, primaryB);
-  doc.rect(originX, originY + h - 1.5, w, 1.5, "F");
+  // Bottom colored line (skip when custom landscape artwork is active)
+  if (!drewCustomBackBg) {
+    doc.setFillColor(primaryR, primaryG, primaryB);
+    doc.rect(originX, originY + h - 1.5, w, 1.5, "F");
+  }
 
   // Optional Hospital Contact No. (if placed on back)
   drawHospitalContactBlock(doc, config, originX, originY, w, h, "back", false);

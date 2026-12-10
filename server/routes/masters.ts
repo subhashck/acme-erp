@@ -13,6 +13,8 @@ import {
   shifts,
   staff,
 } from "../db/schema.ts";
+import { aconDepartments, aconDesignations } from "../db/schema-acon.ts";
+import { ensureAconTablesExist, isAconAuthority } from "./college-hr.ts";
 import { z } from "zod";
 import {
   bankInput,
@@ -523,4 +525,149 @@ export const mastersRoutes = new Hono<AuthEnv>()
     c.json(
       await db.select().from(departments).orderBy(departments.name).execute()
     )
-  );
+  )
+
+  // -------------------------------------------------------------------------
+  // Academic Departments & Designations (ACON Masters)
+  // -------------------------------------------------------------------------
+  .get("/masters/academic-departments", async (c) => {
+    await ensureAconTablesExist();
+    const activeOnly = c.req.query("activeOnly") === "true";
+    const rows = await db
+      .select()
+      .from(aconDepartments)
+      .where(activeOnly ? eq(aconDepartments.active, true) : undefined)
+      .orderBy(aconDepartments.name)
+      .execute();
+    return c.json(rows);
+  })
+  .post("/masters/academic-departments", async (c) => {
+    await ensureAconTablesExist();
+    const session = c.get("session");
+    const role = (session?.user?.role || "").trim().toLowerCase();
+    if (!session || (role !== "admin" && role !== "hr" && !(await isAconAuthority(c)))) {
+      return c.json({ error: "Unauthorized" }, 403);
+    }
+    const input = z
+      .object({
+        code: z.string().trim().min(2, "Code must be at least 2 characters"),
+        name: z.string().trim().min(2, "Name must be at least 2 characters"),
+        description: z.string().optional().nullable(),
+        active: z.boolean().default(true),
+      })
+      .parse(await c.req.json());
+
+    const [row] = await db
+      .insert(aconDepartments)
+      .values({
+        code: input.code.toUpperCase(),
+        name: input.name,
+        description: input.description?.trim() || null,
+        active: input.active,
+      })
+      .returning()
+      .execute();
+    return c.json(row, 201);
+  })
+  .put("/masters/academic-departments/:id", async (c) => {
+    await ensureAconTablesExist();
+    const session = c.get("session");
+    const role = (session?.user?.role || "").trim().toLowerCase();
+    if (!session || (role !== "admin" && role !== "hr" && !(await isAconAuthority(c)))) {
+      return c.json({ error: "Unauthorized" }, 403);
+    }
+    const { id } = idParam.parse(c.req.param());
+    const input = z
+      .object({
+        code: z.string().trim().min(2, "Code must be at least 2 characters"),
+        name: z.string().trim().min(2, "Name must be at least 2 characters"),
+        description: z.string().optional().nullable(),
+        active: z.boolean().default(true),
+      })
+      .parse(await c.req.json());
+
+    const [row] = await db
+      .update(aconDepartments)
+      .set({
+        code: input.code.toUpperCase(),
+        name: input.name,
+        description: input.description?.trim() || null,
+        active: input.active,
+      })
+      .where(eq(aconDepartments.id, id))
+      .returning()
+      .execute();
+    if (!row) return c.json({ error: "Academic department not found" }, 404);
+    return c.json(row);
+  })
+
+  .get("/masters/academic-designations", async (c) => {
+    await ensureAconTablesExist();
+    const activeOnly = c.req.query("activeOnly") === "true";
+    const rows = await db
+      .select()
+      .from(aconDesignations)
+      .where(activeOnly ? eq(aconDesignations.active, true) : undefined)
+      .orderBy(aconDesignations.id)
+      .execute();
+    return c.json(rows);
+  })
+  .post("/masters/academic-designations", async (c) => {
+    await ensureAconTablesExist();
+    const session = c.get("session");
+    const role = (session?.user?.role || "").trim().toLowerCase();
+    if (!session || (role !== "admin" && role !== "hr" && !(await isAconAuthority(c)))) {
+      return c.json({ error: "Unauthorized" }, 403);
+    }
+    const input = z
+      .object({
+        name: z.string().trim().min(2, "Designation name must be at least 2 characters"),
+        label: z.string().trim().min(2, "Display label must be at least 2 characters").optional(),
+        facultyType: z.enum(["Teaching", "Non-Teaching", "Administrative"]).default("Teaching"),
+        active: z.boolean().default(true),
+      })
+      .parse(await c.req.json());
+
+    const [row] = await db
+      .insert(aconDesignations)
+      .values({
+        name: input.name,
+        label: input.label?.trim() || input.name,
+        facultyType: input.facultyType,
+        active: input.active,
+      })
+      .returning()
+      .execute();
+    return c.json(row, 201);
+  })
+  .put("/masters/academic-designations/:id", async (c) => {
+    await ensureAconTablesExist();
+    const session = c.get("session");
+    const role = (session?.user?.role || "").trim().toLowerCase();
+    if (!session || (role !== "admin" && role !== "hr" && !(await isAconAuthority(c)))) {
+      return c.json({ error: "Unauthorized" }, 403);
+    }
+    const { id } = idParam.parse(c.req.param());
+    const input = z
+      .object({
+        name: z.string().trim().min(2, "Designation name must be at least 2 characters"),
+        label: z.string().trim().min(2, "Display label must be at least 2 characters").optional(),
+        facultyType: z.enum(["Teaching", "Non-Teaching", "Administrative"]).default("Teaching"),
+        active: z.boolean().default(true),
+      })
+      .parse(await c.req.json());
+
+    const [row] = await db
+      .update(aconDesignations)
+      .set({
+        name: input.name,
+        label: input.label?.trim() || input.name,
+        facultyType: input.facultyType,
+        active: input.active,
+      })
+      .where(eq(aconDesignations.id, id))
+      .returning()
+      .execute();
+    if (!row) return c.json({ error: "Academic designation not found" }, 404);
+    return c.json(row);
+  });

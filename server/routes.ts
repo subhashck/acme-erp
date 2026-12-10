@@ -34,6 +34,7 @@ import { idCardRoutes } from "./routes/id-cards.ts";
 import { collegeHrRoutes } from "./routes/college-hr.ts";
 import { staffTransferRoutes } from "./routes/staff-transfer.ts";
 import { sopRoutes } from "./routes/sops.ts";
+import { acrRoutes } from "./routes/acr.ts";
 
 export const api = new Hono<AuthEnv>()
   .route("/", dashboardRoutes)
@@ -69,6 +70,7 @@ export const api = new Hono<AuthEnv>()
   .route("/", collegeHrRoutes)
   .route("/", staffTransferRoutes)
   .route("/", sopRoutes)
+  .route("/", acrRoutes)
   .route("/mobile-pin-auth", mobilePinAuthRoutes);
 
 export type AppType = typeof api;

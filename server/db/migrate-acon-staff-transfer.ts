@@ -108,9 +108,9 @@ export async function runStaffTransferMigration() {
           remarks, transferred_by
         ) VALUES (
           'HOSPITAL_TO_COLLEGE', ${hStaffId}, ${collegeStaffId}, ${row.name},
-          'Acme Hospital', 'Apex College of Nursing', 'ACON', 'Administrative / Support',
+          'Acme Fertility & Healthcare Center', 'Acme College of Nursing', 'ACON', 'Administrative / Support',
           ${row.role}, ${collegeDesignation}, CURRENT_DATE::text, false,
-          'Department ACON staff moved to Apex College of Nursing', 'system_migration'
+          'Department ACON staff moved to Acme College of Nursing', 'system_migration'
         )
       `);
     }

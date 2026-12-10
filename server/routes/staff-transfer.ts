@@ -240,8 +240,8 @@ export const staffTransferRoutes = new Hono<AuthEnv>()
         hospitalStaffId: parsed.hospitalStaffId,
         collegeStaffId: targetCollegeStaffId,
         staffName: hospitalRecord.name,
-        fromInstitution: "Acme Hospital",
-        toInstitution: "Apex College of Nursing",
+        fromInstitution: "Acme Fertility & Healthcare Center",
+        toInstitution: "Acme College of Nursing",
         fromDepartment: hospitalRecord.departmentName || "Hospital",
         toDepartment: toDeptName,
         fromDesignation: hospitalRecord.role,
@@ -255,7 +255,7 @@ export const staffTransferRoutes = new Hono<AuthEnv>()
 
     return c.json({
       success: true,
-      message: `Successfully transferred ${hospitalRecord.name} to Apex College of Nursing`,
+      message: `Successfully transferred ${hospitalRecord.name} to Acme College of Nursing`,
       transfer: transferLog,
       collegeStaffId: targetCollegeStaffId,
     });
@@ -454,8 +454,8 @@ export const staffTransferRoutes = new Hono<AuthEnv>()
         hospitalStaffId: targetHospitalStaffId,
         collegeStaffId: parsed.collegeStaffId,
         staffName: collegeRecord.name,
-        fromInstitution: "Apex College of Nursing",
-        toInstitution: "Acme Hospital",
+        fromInstitution: "Acme College of Nursing",
+        toInstitution: "Acme Fertility & Healthcare Center",
         fromDepartment: collegeRecord.departmentName || "Nursing College",
         toDepartment: hDept.name,
         fromDesignation: collegeRecord.designation,
@@ -469,7 +469,7 @@ export const staffTransferRoutes = new Hono<AuthEnv>()
 
     return c.json({
       success: true,
-      message: `Successfully transferred ${collegeRecord.name} to Acme Hospital`,
+      message: `Successfully transferred ${collegeRecord.name} to Acme Fertility & Healthcare Center`,
       transfer: transferLog,
       hospitalStaffId: targetHospitalStaffId,
     });

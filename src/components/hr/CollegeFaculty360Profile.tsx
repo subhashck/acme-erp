@@ -640,14 +640,19 @@ export function CollegeFaculty360Profile({ staffId, onBack }: CollegeFaculty360P
 
       {/* Photo Capture / Upload Modal */}
       <PhotoCaptureDialog
-        open={photoModalOpen}
-        onOpenChange={setPhotoModalOpen}
-        subjectType="staff"
-        subjectId={staffId}
-        subjectName={faculty.name}
-        onPhotoUploaded={(url) => {
+        isOpen={photoModalOpen}
+        onClose={() => setPhotoModalOpen(false)}
+        entityType="staff"
+        entityId={faculty.staffId}
+        entityName={faculty.name}
+        entityCode={faculty.employeeCode}
+        currentPhotoUrl={faculty.photoUrl}
+        institution="college"
+        onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ["college-hr", "faculty-360", staffId] });
           queryClient.invalidateQueries({ queryKey: ["college-hr", "faculty-unified"] });
+          queryClient.invalidateQueries({ queryKey: ["college-hr", "faculty"] });
+          queryClient.invalidateQueries({ queryKey: ["id-card-entities"] });
           toast.success("Faculty photo updated successfully");
         }}
       />

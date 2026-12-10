@@ -40,6 +40,8 @@ export interface UserPermissions {
   canViewRosterAndLeaves: boolean;
   canViewSops: boolean;
   canManageSops: boolean;
+  canViewAcr: boolean;
+  canManageAcr: boolean;
   isLoading: boolean;
 }
 
@@ -136,6 +138,8 @@ function useUserPermissionsInternal(providedSession?: any): UserPermissions {
   const canViewRosterAndLeaves = !isExternalDoctor && (isAdmin || isHr || isManagementApprover || Boolean(currentStaff?.staffId));
   const canViewSops = !isExternalDoctor && (isAdmin || isHr || isManagementApprover || Boolean(currentStaff?.staffId) || Boolean(user));
   const canManageSops = !isExternalDoctor && (isAdmin || isHr || isNursingSuper || isManagementApprover);
+  const canViewAcr = !isExternalDoctor && (isAdmin || isHr || isManagementApprover || isAcon || Boolean(currentStaff?.staffId) || Boolean(user));
+  const canManageAcr = !isExternalDoctor && (isAdmin || isHr);
 
   return {
     currentStaff,
@@ -165,6 +169,8 @@ function useUserPermissionsInternal(providedSession?: any): UserPermissions {
     canViewRosterAndLeaves,
     canViewSops,
     canManageSops,
+    canViewAcr,
+    canManageAcr,
     isLoading: staffQuery.isLoading || managementApproversQuery.isLoading,
   };
 }

@@ -1,15 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import * as React from "react";
-import { ArrowLeft, BriefcaseBusiness, Check, ChevronLeft, ChevronRight, IdCard, Plus, Save, UserRound, Trash2, Calendar as CalendarIcon, Users } from "lucide-react";
-import { useForm, useFieldArray, Controller, type FieldPath } from "react-hook-form";
+import { ArrowLeft, BriefcaseBusiness, Building2, Check, ChevronLeft, ChevronRight, IdCard, Plus, Save, UserRound, Trash2, Calendar as CalendarIcon, Users } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { z } from "zod";
 import { Field } from "../../../components/Field";
 import { ModuleLayout } from "../../../components/ModuleLayout";
 import { queryClient, useRpcQuery } from "../../../lib/query";
 import { client } from "../../../services/rpc";
 import { Button } from "../../../ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "../../../ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../ui/card";
 import { Select } from "../../../ui/select";
 import type { RoleTypeRow, DepartmentRow, StaffRow } from "../../../types";
 import { cn } from "../../../utils/cn";
@@ -20,7 +21,7 @@ import { format, isValid, parseISO } from "date-fns";
 import CurrencyFormat from "react-currency-format";
 import { HrTenantProvider, useHrTenant } from "../../../lib/hr-tenant-context";
 import { HrTenantToggle } from "../../../components/hr/HrTenantToggle";
-import { CollegeFacultyOnboardingForm } from "../../../components/hr/CollegeFacultyOnboardingForm";
+import { useUserPermissions } from "../../../lib/permissions";
 
 function safeParseDate(value: string | Date | undefined | null): Date | undefined {
   if (!value) return undefined;
@@ -62,43 +63,49 @@ export const Route = createFileRoute("/_authenticated/hr/add-staff")({
 function AddStaffRoute() {
   const search = Route.useSearch();
   return (
-    <HrTenantProvider initialTenant={search.institution}>
+    <HrTenantProvider defaultTenant={search.institution}>
       <AddStaffPage staffId={search.staffId} />
     </HrTenantProvider>
   );
 }
 
 function AddStaffPage({ staffId }: { staffId?: number }) {
-  const { activeTenant, canManageHospitalStaff } = useHrTenant();
-
-  if (activeTenant === "college" || (!canManageHospitalStaff && staffId === undefined)) {
-    return (
-      <div className="flex-1 space-y-6 p-6 max-w-5xl mx-auto">
-        <div className="flex items-center justify-between">
-          <Link to="/hr/staff-list" search={{ institution: "college" }}>
-            <Button variant="outline" size="sm" className="gap-2">
-              <ArrowLeft size={16} /> Back to Directory
-            </Button>
-          </Link>
-          {!staffId && <HrTenantToggle />}
-        </div>
-        <CollegeFacultyOnboardingForm staffId={staffId} />
-      </div>
-    );
-  }
-
   return <HospitalAddStaffContent staffId={staffId} />;
 }
 
+const ACADEMIC_DESIGNATION_OPTIONS: [string, string][] = [
+  ["Principal", "Principal / Dean"],
+  ["Vice Principal", "Vice Principal"],
+  ["Professor", "Professor"],
+  ["Associate Professor", "Associate Professor"],
+  ["Assistant Professor", "Assistant Professor"],
+  ["Tutor", "Tutor / Lecturer"],
+  ["Clinical Instructor", "Clinical Instructor"],
+  ["Librarian", "Librarian"],
+  ["Accountant", "Accountant / Cashier"],
+  ["Office Assistant", "Office Assistant"],
+  ["Computer Operator", "Computer Operator"],
+  ["Storekeeper", "Storekeeper"],
+  ["Multi Tasking Staff", "Multi Tasking Staff (MTS)"],
+  ["Housekeeping Staff", "Housekeeping Staff"],
+  ["Security Guard", "Security Guard"],
+  ["Driver", "Driver"],
+];
+
 const staffSchema = z.object({
+  isCollegeStaff: z.boolean().optional(),
   name: z.string().min(2, "Enter the employee name"),
-  role: z.string().min(2, "Select a role"),
-  departmentId: z.coerce.number().positive("Select a department"),
+  role: z.string().optional(),
+  departmentId: z.coerce.number().optional(),
+  collegeDepartmentId: z.string().optional(),
+  academicDesignation: z.string().optional(),
+  facultyType: z.enum(["Teaching", "Non-Teaching", "Administrative"]).default("Teaching"),
+  collegeEmploymentType: z.enum(["Permanent", "Contractual", "Guest/Visiting"]).default("Permanent"),
   phone: z.string().min(7, "Enter a valid phone number"),
   email: z.string().email("Enter a valid email"),
   status: z.enum(["Active", "Terminated", "Long Leave", "Resigned"]),
-  aadhar: z.string().regex(/^[2-9]\d{11}$/, "Aadhar must be a valid 12-digit number and cannot start with 0 or 1"),
-  pan: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/i, "Invalid PAN format").transform((val) => val.toUpperCase()),
+  aadhar: z.string().optional().default(""),
+  pan: z.string().optional().default("").transform((val) => val.toUpperCase()),
   epfNumber: z.string().optional(),
   esiNumber: z.string().optional(),
   nationality: z.string().optional(),
@@ -123,7 +130,7 @@ const staffSchema = z.object({
   accountNumber: z.string().optional(),
   ifscCode: z.string().optional(),
   bankAccountName: z.string().optional(),
-  dateOfBirth: z.string().min(1, "Date of birth is required"),
+  dateOfBirth: z.string().optional().default(""),
   dateOfJoining: z.string().optional(),
   lastWorkingDate: z.string().optional(),
   isExecutive: z.boolean().optional(),
@@ -138,8 +145,8 @@ const staffSchema = z.object({
   religion: z.string().optional(),
   maritalStatus: z.enum(["Single", "Married", "Divorced", "Widowed"]).optional(),
   bloodGroup: z.string().optional(),
-  currentAddress: z.string().min(1, "Current address is required"),
-  permanentAddress: z.string().min(1, "Permanent address is required"),
+  currentAddress: z.string().optional().default(""),
+  permanentAddress: z.string().optional().default(""),
   nominees: z.array(z.object({
     name: z.string().min(1, "Nominee name is required"),
     relationship: z.string().min(1, "Relationship is required"),
@@ -152,8 +159,8 @@ const staffSchema = z.object({
     certificateNumber: z.string().min(1, "Certificate Number is required")
   })).default([]),
   familyMembers: z.array(z.object({
-    name: z.string().min(1, "Name is required"),
-    relationship: z.string().min(1, "Relationship is required"),
+    name: z.string().optional().default(""),
+    relationship: z.string().optional().default(""),
     ageDob: z.string().optional(),
     contactNo: z.string().optional()
   })).default([]),
@@ -161,33 +168,61 @@ const staffSchema = z.object({
   mncValidityUpto: z.string().optional(),
   mmcRegistrationNo: z.string().optional(),
   mmcValidityUpto: z.string().optional()
-}).refine(
-  (data) => {
-    if (data.nominees && data.nominees.length > 0) {
-      const sum = data.nominees.reduce((acc, curr) => acc + (curr.percentage || 0), 0);
-      return sum === 100;
+}).superRefine((data, ctx) => {
+  if (data.nominees && data.nominees.length > 0) {
+    const sum = data.nominees.reduce((acc, curr) => acc + (curr.percentage || 0), 0);
+    if (sum !== 100) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["nominees"], message: "The sum of nominee percentages must equal 100%" });
     }
-    return true;
-  },
-  {
-    path: ["nominees"],
-    message: "The sum of nominee percentages must equal 100%",
   }
-).refine((data) => {
-  const hasFather = data.familyMembers.some(f => f.relationship === "Father");
-  const hasMother = data.familyMembers.some(f => f.relationship === "Mother");
-  return hasFather && hasMother;
-}, {
-  path: ["familyMembers"],
-  message: "Father and Mother details are mandatory in Family Members"
-}).refine((data) => {
+
+  if (data.aadhar && !/^[2-9]\d{11}$/.test(data.aadhar)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["aadhar"], message: "Aadhar must be a valid 12-digit number and cannot start with 0 or 1" });
+  }
+  if (data.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/i.test(data.pan)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["pan"], message: "Invalid PAN format" });
+  }
+
+  if (data.isCollegeStaff) {
+    if (!data.academicDesignation || data.academicDesignation.trim().length < 2) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["academicDesignation"], message: "Select an academic rank or designation" });
+    }
+    return;
+  }
+
+  if (!data.role || data.role.trim().length < 2) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["role"], message: "Select a role" });
+  }
+  if (!data.departmentId || data.departmentId <= 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["departmentId"], message: "Select a department" });
+  }
+  if (!data.dateOfBirth || !data.dateOfBirth.trim()) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dateOfBirth"], message: "Date of birth is required" });
+  }
+  if (!data.currentAddress || !data.currentAddress.trim()) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["currentAddress"], message: "Current address is required" });
+  }
+  if (!data.permanentAddress || !data.permanentAddress.trim()) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["permanentAddress"], message: "Permanent address is required" });
+  }
+  if (!data.aadhar) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["aadhar"], message: "Aadhar must be a valid 12-digit number and cannot start with 0 or 1" });
+  }
+  if (!data.pan) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["pan"], message: "Invalid PAN format" });
+  }
+
+  const hasFather = data.familyMembers.some(f => f.relationship === "Father" && f.name?.trim());
+  const hasMother = data.familyMembers.some(f => f.relationship === "Mother" && f.name?.trim());
+  if (!hasFather || !hasMother) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["familyMembers"], message: "Father and Mother details are mandatory in Family Members" });
+  }
   if (data.maritalStatus === "Married") {
-    return data.familyMembers.some(f => f.relationship === "Spouse");
+    const hasSpouse = data.familyMembers.some(f => f.relationship === "Spouse" && f.name?.trim());
+    if (!hasSpouse) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["familyMembers"], message: "Spouse details are mandatory when Marital Status is Married" });
+    }
   }
-  return true;
-}, {
-  path: ["familyMembers"],
-  message: "Spouse details are mandatory when Marital Status is Married"
 });
 
 type StaffFormInput = z.input<typeof staffSchema>;
@@ -195,7 +230,12 @@ type StaffFormValues = z.output<typeof staffSchema>;
 
 
 const defaultValues: Partial<StaffFormInput> = {
+  isCollegeStaff: false,
   status: "Active",
+  collegeDepartmentId: "",
+  academicDesignation: "Assistant Professor",
+  facultyType: "Teaching",
+  collegeEmploymentType: "Permanent",
   aadhar: "",
   pan: "",
   currentAddress: "",
@@ -245,19 +285,62 @@ hundredYearsAgo.setFullYear(hundredYearsAgo.getFullYear() - 100)
 function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
   const navigate = useNavigate();
   const isEditing = !!staffId;
+  const { activeTenant, canManageHospitalStaff } = useHrTenant();
+  const { canViewCollege } = useUserPermissions();
+  const isCollege = activeTenant === "college" || (!canManageHospitalStaff && staffId === undefined);
+
   const rolesQuery = useRpcQuery<RoleTypeRow[]>(["masters-roles"], () => client.masters.roles.$get());
   const activeRoles = (rolesQuery.data ?? []).filter((r) => r.active).map((r) => r.name);
 
   const deptsQuery = useRpcQuery<DepartmentRow[]>(["departments"], () => client.departments.$get());
-  const staffQuery = useRpcQuery<StaffRow[]>(["staff"], () => client.hr.staff.$get());
+  const staffQuery = useRpcQuery<StaffRow[]>(["staff"], () => client.hr.staff.$get(), { enabled: !isCollege });
   const banksQuery = useRpcQuery<any[]>(["masters-banks"], () => client.masters.banks.$get());
 
+  const collegeDeptsQuery = useQuery<any[]>({
+    queryKey: ["college-hr", "departments"],
+    queryFn: async () => {
+      const res = await fetch("/api/college/hr/departments");
+      if (!res.ok) throw new Error("Failed to load college departments");
+      return res.json();
+    },
+    enabled: isCollege,
+  });
+
+  const collegeDesignationsQuery = useQuery<any[]>({
+    queryKey: ["masters-academic-designations", "active"],
+    queryFn: async () => {
+      const res = await fetch("/api/masters/academic-designations?activeOnly=true");
+      if (!res.ok) throw new Error("Failed to load academic designations");
+      return res.json();
+    },
+    enabled: isCollege,
+  });
+
+  const collegeFacultyQuery = useQuery<any>({
+    queryKey: ["college-hr", "faculty-single", staffId],
+    queryFn: async () => {
+      const res = await fetch(`/api/college/hr/faculty/${staffId}`);
+      if (!res.ok) throw new Error("Failed to load faculty record");
+      return res.json();
+    },
+    enabled: isEditing && isCollege,
+  });
+
   const deptOptions = (deptsQuery.data ?? []).map((d) => [String(d.id), d.name] as [string, string]);
+  const collegeDeptOptions: [string, string][] = (collegeDeptsQuery.data ?? []).map((d: any) => [
+    String(d.id),
+    `${d.name} (${d.code})`,
+  ]);
+  const academicDesignationOptions: [string, string][] =
+    collegeDesignationsQuery.data && collegeDesignationsQuery.data.length > 0
+      ? collegeDesignationsQuery.data.map((d: any) => [String(d.name), String(d.label || d.name)])
+      : ACADEMIC_DESIGNATION_OPTIONS;
   const activeBanks = (banksQuery.data ?? []).filter((b) => b.active).map((b) => b.name);
 
-  const existingStaff = staffId ? staffQuery.data?.find((s) => s.staffId === staffId) : undefined;
+  const existingStaff = !isCollege && staffId ? staffQuery.data?.find((s) => s.staffId === staffId) : undefined;
+  const existingCollegeFaculty = isCollege ? collegeFacultyQuery.data?.faculty : undefined;
 
-  const hrProfileQuery = useRpcQuery<any>(["staff-hr-profile", staffId], () => client.hr.staff[":id"].profile.$get({ param: { id: String(staffId) } }), { enabled: isEditing });
+  const hrProfileQuery = useRpcQuery<any>(["staff-hr-profile", staffId], () => client.hr.staff[":id"].profile.$get({ param: { id: String(staffId) } }), { enabled: isEditing && !isCollege });
 
   const supervisorsQuery = useRpcQuery<any>(
     ["staff-supervisors", staffId, existingStaff?.version],
@@ -265,13 +348,17 @@ function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
       param: { id: String(staffId) },
       query: { version: existingStaff?.version ? String(existingStaff.version) : undefined }
     }),
-    { enabled: isEditing && !!existingStaff?.version }
+    { enabled: isEditing && !isCollege && !!existingStaff?.version }
   );
 
   const form = useForm<StaffFormInput, unknown, StaffFormValues>({
     resolver: zodResolver(staffSchema),
     defaultValues
   });
+
+  React.useEffect(() => {
+    form.setValue("isCollegeStaff", isCollege);
+  }, [isCollege, form]);
 
   const isExecutiveVal = form.watch("isExecutive");
   const maritalStatusVal = form.watch("maritalStatus");
@@ -304,13 +391,44 @@ function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
 
   const { session } = Route.useRouteContext() as { session?: any };
   const isAdminOrHr = session.data?.user?.role === "admin" || session.data?.user?.role === "hr";
+  const canAccessPage = isCollege ? (isAdminOrHr || canViewCollege) : isAdminOrHr;
 
-  const isLoading = rolesQuery.isLoading || deptsQuery.isLoading || banksQuery.isLoading || (isEditing && (staffQuery.isLoading || hrProfileQuery.isLoading));
+  const isLoading =
+    rolesQuery.isLoading ||
+    deptsQuery.isLoading ||
+    banksQuery.isLoading ||
+    (isCollege && collegeDeptsQuery.isLoading) ||
+    (isEditing && (isCollege ? collegeFacultyQuery.isLoading : (staffQuery.isLoading || hrProfileQuery.isLoading)));
 
   const hasInitialized = React.useRef(false);
 
   React.useEffect(() => {
-    if (existingStaff && !hasInitialized.current && (hrProfileQuery.isSuccess || !isEditing)) {
+    if (isCollege && existingCollegeFaculty && !hasInitialized.current) {
+      const f = existingCollegeFaculty;
+      form.reset({
+        ...defaultValues,
+        isCollegeStaff: true,
+        name: f.name || "",
+        phone: f.phone || "",
+        email: f.email || "",
+        status: (["Active", "Terminated", "Long Leave", "Resigned"].includes(f.status) ? f.status : "Active") as StaffFormInput["status"],
+        aadhar: f.aadhar || "",
+        pan: f.pan || "",
+        bankName: f.bankName || "",
+        accountNumber: f.accountNumber || "",
+        ifscCode: f.ifscCode || "",
+        bankAccountName: f.bankAccountName || f.name || "",
+        collegeDepartmentId: f.departmentId ? String(f.departmentId) : "",
+        academicDesignation: f.designation || "Assistant Professor",
+        facultyType: (["Teaching", "Non-Teaching", "Administrative"].includes(f.facultyType) ? f.facultyType : "Teaching") as StaffFormInput["facultyType"],
+        collegeEmploymentType: (["Permanent", "Contractual", "Guest/Visiting"].includes(f.employmentType) ? f.employmentType : "Permanent") as StaffFormInput["collegeEmploymentType"],
+        dateOfJoining: normalizeDateString(f.joiningDate),
+      });
+      hasInitialized.current = true;
+      return;
+    }
+
+    if (!isCollege && existingStaff && !hasInitialized.current && (hrProfileQuery.isSuccess || !isEditing)) {
       const profile = hrProfileQuery.data;
       form.reset({
         name: existingStaff.name,
@@ -378,6 +496,47 @@ function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
 
   const submit = form.handleSubmit(async (values) => {
     try {
+      if (isCollege) {
+        const collegePayload = {
+          name: values.name.trim(),
+          designation: values.academicDesignation || "Assistant Professor",
+          facultyType: values.facultyType || "Teaching",
+          departmentId: values.collegeDepartmentId ? Number(values.collegeDepartmentId) : null,
+          phone: values.phone.trim(),
+          email: values.email.trim().toLowerCase(),
+          aadhar: values.aadhar || "",
+          pan: values.pan || "",
+          status: values.status,
+          employmentType: values.collegeEmploymentType || "Permanent",
+          joiningDate: values.dateOfJoining || new Date().toISOString().slice(0, 10),
+          bankName: values.bankName?.trim() || null,
+          accountNumber: values.accountNumber?.trim() || null,
+          ifscCode: values.ifscCode?.trim() || null,
+          bankAccountName: values.bankAccountName?.trim() || values.name.trim(),
+        };
+
+        const url = isEditing ? `/api/college/hr/faculty/${staffId}` : "/api/college/hr/faculty";
+        const method = isEditing ? "PUT" : "POST";
+        const res = await fetch(url, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(collegePayload),
+        });
+
+        if (!res.ok) {
+          const errData = (await res.json().catch(() => null)) as any;
+          throw new Error(errData?.error || `HTTP error ${res.status}`);
+        }
+
+        form.reset(defaultValues);
+        queryClient.invalidateQueries({ queryKey: ["college-hr", "faculty-unified"] });
+        queryClient.invalidateQueries({ queryKey: ["college-hr", "faculty"] });
+        queryClient.invalidateQueries({ queryKey: ["staff"] });
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+        navigate({ to: "/hr/staff-list", search: { institution: "college" } as any });
+        return;
+      }
+
       const payload = {
         name: values.name,
         role: values.role,
@@ -457,7 +616,7 @@ function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
     }
   });
 
-  if (!isLoading && !isAdminOrHr) {
+  if (!isLoading && !canAccessPage) {
     return (
       <ModuleLayout title="Unauthorized" description="Access Denied">
         <Card className="mx-auto mt-8 max-w-2xl border-destructive/20 bg-destructive/5">
@@ -465,7 +624,7 @@ function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
             <p className="mb-4 text-muted-foreground text-destructive font-medium">
               You do not have permission to add or edit staff members. Only HR personnel or administrators can access this page.
             </p>
-            <Button onClick={() => navigate({ to: "/hr/staff-list" })}>
+            <Button onClick={() => navigate({ to: "/hr/staff-list", search: { institution: isCollege ? "college" : "hospital" } as any })}>
               <ArrowLeft size={16} className="mr-2" /> Back to HR Management
             </Button>
           </CardContent>
@@ -484,13 +643,15 @@ function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
     );
   }
 
-  if (isEditing && !existingStaff) {
+  const recordMissing = isEditing && (isCollege ? !existingCollegeFaculty : !existingStaff);
+
+  if (recordMissing) {
     return (
       <ModuleLayout title="Edit Staff" description="Employee not found.">
         <Card className="mx-auto mt-8 max-w-2xl">
           <CardContent className="pt-6 text-center">
             <p className="mb-4 text-muted-foreground">The requested staff record could not be found.</p>
-            <Button onClick={() => navigate({ to: "/hr/staff-list" })}>
+            <Button onClick={() => navigate({ to: "/hr/staff-list", search: { institution: isCollege ? "college" : "hospital" } as any })}>
               <ArrowLeft size={16} className="mr-2" /> Back to HR Management
             </Button>
           </CardContent>
@@ -833,6 +994,56 @@ function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
             </CardContent>
           </Card>
 
+          {isCollege && (
+            <Card>
+              <CardHeader className="border-b">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Building2 size={18} className="text-teal-600 dark:text-teal-400" />
+                  Academic Appointment &amp; Department
+                </CardTitle>
+                <CardDescription>
+                  College academic designation, department affiliation, and employment terms
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-6">
+                <div className="grid gap-4 md:grid-cols-3">
+                  <Select
+                    label="Academic Department"
+                    {...form.register("collegeDepartmentId")}
+                    options={collegeDeptOptions}
+                    error={form.formState.errors.collegeDepartmentId?.message}
+                  />
+                  <Select
+                    label="Academic Rank / Designation"
+                    {...form.register("academicDesignation")}
+                    options={academicDesignationOptions}
+                    error={form.formState.errors.academicDesignation?.message}
+                  />
+                  <Select
+                    label="Faculty Classification"
+                    {...form.register("facultyType")}
+                    options={[
+                      ["Teaching", "Teaching Faculty"],
+                      ["Non-Teaching", "Non-Teaching Staff"],
+                      ["Administrative", "Administrative Staff"],
+                    ]}
+                    error={form.formState.errors.facultyType?.message}
+                  />
+                  <Select
+                    label="Employment Nature"
+                    {...form.register("collegeEmploymentType")}
+                    options={[
+                      ["Permanent", "Permanent"],
+                      ["Contractual", "Contractual"],
+                      ["Guest/Visiting", "Guest / Visiting Faculty"],
+                    ]}
+                    error={form.formState.errors.collegeEmploymentType?.message}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader className="border-b">
               <CardTitle className="flex items-center gap-2 text-base">
@@ -1154,7 +1365,7 @@ function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
           </Card>
 
           <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-end">
-            <Button type="button" variant="outline" onClick={() => navigate({ to: "/hr/staff-list" })}>
+            <Button type="button" variant="outline" onClick={() => navigate({ to: "/hr/staff-list", search: { institution: isCollege ? "college" : "hospital" } as any })}>
               Cancel
             </Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>

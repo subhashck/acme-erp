@@ -32,6 +32,18 @@ export const aconDepartments = aconSchema.table("departments", {
 });
 
 // ---------------------------------------------------------------------------
+// 1b. Academic Designations Master
+// ---------------------------------------------------------------------------
+export const aconDesignations = aconSchema.table("designations", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  label: text("label").notNull(),
+  facultyType: text("faculty_type").notNull().default("Teaching"), // 'Teaching' | 'Non-Teaching' | 'Administrative'
+  active: boolean("active").notNull().default(true),
+  ...timestamps,
+});
+
+// ---------------------------------------------------------------------------
 // 2. Faculty & Staff Directory
 // ---------------------------------------------------------------------------
 export const aconStaff = aconSchema.table("staff", {

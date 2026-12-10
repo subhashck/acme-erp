@@ -11,6 +11,7 @@ export interface DBNotification {
   read: boolean;
   createdAt: string;
   updatedAt: string;
+  isInitialReplay?: boolean;
 }
 
 interface NotificationsState {
@@ -24,6 +25,7 @@ export const notificationsStore = new Store<NotificationsState>({
 });
 
 let eventSource: EventSource | null = null;
+let sseConnectedAt = 0;
 
 export const notificationsActions = {
   // Fetch recent notifications via standard HTTP call
@@ -46,6 +48,7 @@ export const notificationsActions = {
   connectSSE: () => {
     if (eventSource) return;
 
+    sseConnectedAt = Date.now();
     eventSource = new EventSource("/api/notifications/stream");
     
     notificationsStore.setState((state) => ({
@@ -56,20 +59,28 @@ export const notificationsActions = {
     eventSource.addEventListener("notification", (event) => {
       try {
         const newNotif: DBNotification = JSON.parse(event.data);
+        let isNew = false;
         
         notificationsStore.setState((state) => {
           // Prevent duplicates
           const exists = state.notifications.some((n) => n.id === newNotif.id);
           if (exists) return state;
 
+          isNew = true;
           return {
             ...state,
             notifications: [newNotif, ...state.notifications],
           };
         });
 
-        // Trigger visual toast overlay for real-time notification
-        toast.show(newNotif.message, newNotif.type, 5000);
+        // Trigger visual toast overlay only for real-time notifications created after login/SSE connect
+        const createdMs = Date.parse(newNotif.createdAt);
+        const isFreshAfterConnect =
+          !newNotif.isInitialReplay &&
+          (!Number.isFinite(createdMs) || createdMs >= sseConnectedAt - 5000);
+        if (isNew && isFreshAfterConnect) {
+          toast.show(newNotif.message, newNotif.type, 5000);
+        }
       } catch (err) {
         console.error("Failed to parse SSE notification:", err);
       }

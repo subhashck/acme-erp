@@ -8,6 +8,7 @@ export const APP_SCHEMAS = [
   "skill_assessment",
   "doctor_cbt",
   "acon",
+  "acr",
 ] as const;
 
 /**

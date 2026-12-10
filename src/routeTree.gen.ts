@@ -26,6 +26,7 @@ import { Route as AuthenticatedDoctorCbtIndexRouteImport } from './routes/_authe
 import { Route as AuthenticatedCollegeIndexRouteImport } from './routes/_authenticated/college/index'
 import { Route as AuthenticatedCapitalIndexRouteImport } from './routes/_authenticated/capital/index'
 import { Route as AuthenticatedAssessmentsIndexRouteImport } from './routes/_authenticated/assessments/index'
+import { Route as AuthenticatedAcrIndexRouteImport } from './routes/_authenticated/acr/index'
 import { Route as VerifyIdTokenRouteImport } from './routes/verify/id/$token'
 import { Route as SharedReportTokenRouteImport } from './routes/shared/report/$token'
 import { Route as AuthenticatedSopsIdRouteImport } from './routes/_authenticated/sops/$id'
@@ -43,6 +44,7 @@ import { Route as AuthenticatedMastersManagementApproversRouteImport } from './r
 import { Route as AuthenticatedMastersLeaveTypesRouteImport } from './routes/_authenticated/masters/leave-types'
 import { Route as AuthenticatedMastersDepartmentsRouteImport } from './routes/_authenticated/masters/departments'
 import { Route as AuthenticatedMastersBanksRouteImport } from './routes/_authenticated/masters/banks'
+import { Route as AuthenticatedMastersAcademicRouteImport } from './routes/_authenticated/masters/academic'
 import { Route as AuthenticatedInventoryStoresRouteImport } from './routes/_authenticated/inventory/stores'
 import { Route as AuthenticatedInventoryStockRouteImport } from './routes/_authenticated/inventory/stock'
 import { Route as AuthenticatedInventoryPosRouteImport } from './routes/_authenticated/inventory/pos'
@@ -232,6 +234,11 @@ const AuthenticatedAssessmentsIndexRoute =
     path: '/',
     getParentRoute: () => AuthenticatedAssessmentsRoute,
   } as any)
+const AuthenticatedAcrIndexRoute = AuthenticatedAcrIndexRouteImport.update({
+  id: '/acr/',
+  path: '/acr/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const VerifyIdTokenRoute = VerifyIdTokenRouteImport.update({
   id: '/verify/id/$token',
   path: '/verify/id/$token',
@@ -329,6 +336,12 @@ const AuthenticatedMastersBanksRoute =
   AuthenticatedMastersBanksRouteImport.update({
     id: '/masters/banks',
     path: '/masters/banks',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedMastersAcademicRoute =
+  AuthenticatedMastersAcademicRouteImport.update({
+    id: '/masters/academic',
+    path: '/masters/academic',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedInventoryStoresRoute =
@@ -972,6 +985,7 @@ export interface FileRoutesByFullPath {
   '/inventory/pos': typeof AuthenticatedInventoryPosRoute
   '/inventory/stock': typeof AuthenticatedInventoryStockRoute
   '/inventory/stores': typeof AuthenticatedInventoryStoresRoute
+  '/masters/academic': typeof AuthenticatedMastersAcademicRoute
   '/masters/banks': typeof AuthenticatedMastersBanksRoute
   '/masters/departments': typeof AuthenticatedMastersDepartmentsRoute
   '/masters/leave-types': typeof AuthenticatedMastersLeaveTypesRoute
@@ -989,6 +1003,7 @@ export interface FileRoutesByFullPath {
   '/sops/$id': typeof AuthenticatedSopsIdRoute
   '/shared/report/$token': typeof SharedReportTokenRoute
   '/verify/id/$token': typeof VerifyIdTokenRoute
+  '/acr/': typeof AuthenticatedAcrIndexRoute
   '/assessments/': typeof AuthenticatedAssessmentsIndexRoute
   '/capital/': typeof AuthenticatedCapitalIndexRoute
   '/college/': typeof AuthenticatedCollegeIndexRoute
@@ -1099,6 +1114,7 @@ export interface FileRoutesByTo {
   '/inventory/pos': typeof AuthenticatedInventoryPosRoute
   '/inventory/stock': typeof AuthenticatedInventoryStockRoute
   '/inventory/stores': typeof AuthenticatedInventoryStoresRoute
+  '/masters/academic': typeof AuthenticatedMastersAcademicRoute
   '/masters/banks': typeof AuthenticatedMastersBanksRoute
   '/masters/departments': typeof AuthenticatedMastersDepartmentsRoute
   '/masters/leave-types': typeof AuthenticatedMastersLeaveTypesRoute
@@ -1115,6 +1131,7 @@ export interface FileRoutesByTo {
   '/sops/$id': typeof AuthenticatedSopsIdRoute
   '/shared/report/$token': typeof SharedReportTokenRoute
   '/verify/id/$token': typeof VerifyIdTokenRoute
+  '/acr': typeof AuthenticatedAcrIndexRoute
   '/assessments': typeof AuthenticatedAssessmentsIndexRoute
   '/capital': typeof AuthenticatedCapitalIndexRoute
   '/college': typeof AuthenticatedCollegeIndexRoute
@@ -1231,6 +1248,7 @@ export interface FileRoutesById {
   '/_authenticated/inventory/pos': typeof AuthenticatedInventoryPosRoute
   '/_authenticated/inventory/stock': typeof AuthenticatedInventoryStockRoute
   '/_authenticated/inventory/stores': typeof AuthenticatedInventoryStoresRoute
+  '/_authenticated/masters/academic': typeof AuthenticatedMastersAcademicRoute
   '/_authenticated/masters/banks': typeof AuthenticatedMastersBanksRoute
   '/_authenticated/masters/departments': typeof AuthenticatedMastersDepartmentsRoute
   '/_authenticated/masters/leave-types': typeof AuthenticatedMastersLeaveTypesRoute
@@ -1248,6 +1266,7 @@ export interface FileRoutesById {
   '/_authenticated/sops/$id': typeof AuthenticatedSopsIdRoute
   '/shared/report/$token': typeof SharedReportTokenRoute
   '/verify/id/$token': typeof VerifyIdTokenRoute
+  '/_authenticated/acr/': typeof AuthenticatedAcrIndexRoute
   '/_authenticated/assessments/': typeof AuthenticatedAssessmentsIndexRoute
   '/_authenticated/capital/': typeof AuthenticatedCapitalIndexRoute
   '/_authenticated/college/': typeof AuthenticatedCollegeIndexRoute
@@ -1364,6 +1383,7 @@ export interface FileRouteTypes {
     | '/inventory/pos'
     | '/inventory/stock'
     | '/inventory/stores'
+    | '/masters/academic'
     | '/masters/banks'
     | '/masters/departments'
     | '/masters/leave-types'
@@ -1381,6 +1401,7 @@ export interface FileRouteTypes {
     | '/sops/$id'
     | '/shared/report/$token'
     | '/verify/id/$token'
+    | '/acr/'
     | '/assessments/'
     | '/capital/'
     | '/college/'
@@ -1491,6 +1512,7 @@ export interface FileRouteTypes {
     | '/inventory/pos'
     | '/inventory/stock'
     | '/inventory/stores'
+    | '/masters/academic'
     | '/masters/banks'
     | '/masters/departments'
     | '/masters/leave-types'
@@ -1507,6 +1529,7 @@ export interface FileRouteTypes {
     | '/sops/$id'
     | '/shared/report/$token'
     | '/verify/id/$token'
+    | '/acr'
     | '/assessments'
     | '/capital'
     | '/college'
@@ -1622,6 +1645,7 @@ export interface FileRouteTypes {
     | '/_authenticated/inventory/pos'
     | '/_authenticated/inventory/stock'
     | '/_authenticated/inventory/stores'
+    | '/_authenticated/masters/academic'
     | '/_authenticated/masters/banks'
     | '/_authenticated/masters/departments'
     | '/_authenticated/masters/leave-types'
@@ -1639,6 +1663,7 @@ export interface FileRouteTypes {
     | '/_authenticated/sops/$id'
     | '/shared/report/$token'
     | '/verify/id/$token'
+    | '/_authenticated/acr/'
     | '/_authenticated/assessments/'
     | '/_authenticated/capital/'
     | '/_authenticated/college/'
@@ -1814,6 +1839,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAssessmentsIndexRouteImport
       parentRoute: typeof AuthenticatedAssessmentsRoute
     }
+    '/_authenticated/acr/': {
+      id: '/_authenticated/acr/'
+      path: '/acr'
+      fullPath: '/acr/'
+      preLoaderRoute: typeof AuthenticatedAcrIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/verify/id/$token': {
       id: '/verify/id/$token'
       path: '/verify/id/$token'
@@ -1931,6 +1963,13 @@ declare module '@tanstack/react-router' {
       path: '/masters/banks'
       fullPath: '/masters/banks'
       preLoaderRoute: typeof AuthenticatedMastersBanksRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/masters/academic': {
+      id: '/_authenticated/masters/academic'
+      path: '/masters/academic'
+      fullPath: '/masters/academic'
+      preLoaderRoute: typeof AuthenticatedMastersAcademicRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/inventory/stores': {
@@ -2842,6 +2881,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedInventoryPosRoute: typeof AuthenticatedInventoryPosRoute
   AuthenticatedInventoryStockRoute: typeof AuthenticatedInventoryStockRoute
   AuthenticatedInventoryStoresRoute: typeof AuthenticatedInventoryStoresRoute
+  AuthenticatedMastersAcademicRoute: typeof AuthenticatedMastersAcademicRoute
   AuthenticatedMastersBanksRoute: typeof AuthenticatedMastersBanksRoute
   AuthenticatedMastersDepartmentsRoute: typeof AuthenticatedMastersDepartmentsRoute
   AuthenticatedMastersLeaveTypesRoute: typeof AuthenticatedMastersLeaveTypesRoute
@@ -2856,6 +2896,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedPurchasesPurchaseOrdersRoute: typeof AuthenticatedPurchasesPurchaseOrdersRouteWithChildren
   AuthenticatedPurchasesUnitTypesRoute: typeof AuthenticatedPurchasesUnitTypesRoute
   AuthenticatedPurchasesVendorsRoute: typeof AuthenticatedPurchasesVendorsRoute
+  AuthenticatedAcrIndexRoute: typeof AuthenticatedAcrIndexRoute
   AuthenticatedCapitalIndexRoute: typeof AuthenticatedCapitalIndexRoute
   AuthenticatedFrontOfficeIndexRoute: typeof AuthenticatedFrontOfficeIndexRoute
   AuthenticatedIdCardsIndexRoute: typeof AuthenticatedIdCardsIndexRoute
@@ -2933,6 +2974,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedInventoryPosRoute: AuthenticatedInventoryPosRoute,
   AuthenticatedInventoryStockRoute: AuthenticatedInventoryStockRoute,
   AuthenticatedInventoryStoresRoute: AuthenticatedInventoryStoresRoute,
+  AuthenticatedMastersAcademicRoute: AuthenticatedMastersAcademicRoute,
   AuthenticatedMastersBanksRoute: AuthenticatedMastersBanksRoute,
   AuthenticatedMastersDepartmentsRoute: AuthenticatedMastersDepartmentsRoute,
   AuthenticatedMastersLeaveTypesRoute: AuthenticatedMastersLeaveTypesRoute,
@@ -2951,6 +2993,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedPurchasesPurchaseOrdersRouteWithChildren,
   AuthenticatedPurchasesUnitTypesRoute: AuthenticatedPurchasesUnitTypesRoute,
   AuthenticatedPurchasesVendorsRoute: AuthenticatedPurchasesVendorsRoute,
+  AuthenticatedAcrIndexRoute: AuthenticatedAcrIndexRoute,
   AuthenticatedCapitalIndexRoute: AuthenticatedCapitalIndexRoute,
   AuthenticatedFrontOfficeIndexRoute: AuthenticatedFrontOfficeIndexRoute,
   AuthenticatedIdCardsIndexRoute: AuthenticatedIdCardsIndexRoute,

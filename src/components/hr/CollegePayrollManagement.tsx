@@ -121,7 +121,7 @@ export function CollegePayrollManagement() {
             </h1>
           </div>
           <p className="text-sm text-muted-foreground mt-1">
-            Apex College of Nursing (ACON) — Monthly faculty compensation, academic allowances, and statutory EPF/ESI
+            Acme College of Nursing (ACON) — Monthly faculty compensation, academic allowances, and statutory EPF/ESI
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">

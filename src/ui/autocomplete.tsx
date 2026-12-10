@@ -104,7 +104,7 @@ export const Autocomplete = React.forwardRef<HTMLInputElement, AutocompleteProps
             onFocus={() => setIsOpen(true)}
             disabled={disabled}
             className={cn(
-              "flex h-9 w-full rounded-md border bg-background pl-8 pr-10 py-1.5 text-xs outline-none transition placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed",
+              "flex h-9 w-full rounded-md border border-input bg-background text-foreground pl-8 pr-10 py-1.5 text-xs outline-none transition placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed",
               inputClassName,
               error ? "border-red-500" : ""
             )}
@@ -134,7 +134,7 @@ export const Autocomplete = React.forwardRef<HTMLInputElement, AutocompleteProps
         </div>
 
         {isOpen && (
-          <ul className="absolute top-[calc(100%+4px)] z-[9999] w-full max-h-60 overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-lg animate-in fade-in slide-in-from-top-1 duration-200">
+          <ul className="absolute top-[calc(100%+4px)] z-[9999] w-full max-h-60 overflow-y-auto rounded-md border border-border bg-popover text-popover-foreground shadow-lg animate-in fade-in slide-in-from-top-1 duration-200">
             {filteredOptions.length > 0 ? (
               filteredOptions.map((opt) => {
                 const isSelected = opt[0] === value;
@@ -148,7 +148,7 @@ export const Autocomplete = React.forwardRef<HTMLInputElement, AutocompleteProps
                       isSelected ? "bg-accent/55 font-medium text-accent-foreground" : ""
                     )}
                   >
-                    <span className="font-semibold text-foreground">{opt[1]}</span>
+                    <span className="font-semibold text-popover-foreground">{opt[1]}</span>
                     {subLabel && (
                       <span className="text-[10px] text-muted-foreground mt-0.5">{subLabel}</span>
                     )}

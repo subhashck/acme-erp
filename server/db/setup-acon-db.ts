@@ -21,6 +21,19 @@ export async function createAconSchemaAndTables() {
     CREATE INDEX IF NOT EXISTS "idx_acon_departments_code" ON "acon"."departments" ("code");
     CREATE INDEX IF NOT EXISTS "idx_acon_departments_active" ON "acon"."departments" ("active");
 
+    -- 1b. Academic Designations
+    CREATE TABLE IF NOT EXISTS "acon"."designations" (
+      "id" SERIAL PRIMARY KEY,
+      "name" TEXT NOT NULL UNIQUE,
+      "label" TEXT NOT NULL,
+      "faculty_type" TEXT NOT NULL DEFAULT 'Teaching',
+      "active" BOOLEAN NOT NULL DEFAULT true,
+      "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+      "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS "idx_acon_designations_active" ON "acon"."designations" ("active");
+
     -- 2. Faculty & Staff Directory
     CREATE TABLE IF NOT EXISTS "acon"."staff" (
       "id" SERIAL PRIMARY KEY,
@@ -183,6 +196,33 @@ export async function createAconSchemaAndTables() {
     `;
     await pool.query(seedDeptsSql);
     console.log("Default ACON academic departments seeded.");
+  }
+
+  // Seed default academic designations if none exist
+  const checkDesigs = await pool.query(`SELECT COUNT(*) FROM "acon"."designations"`);
+  if (parseInt(checkDesigs.rows[0].count, 10) === 0) {
+    console.log("Seeding standard ACON academic designations...");
+    const seedDesigsSql = `
+      INSERT INTO "acon"."designations" ("name", "label", "faculty_type") VALUES
+        ('Principal', 'Principal / Dean', 'Teaching'),
+        ('Vice Principal', 'Vice Principal', 'Teaching'),
+        ('Professor', 'Professor', 'Teaching'),
+        ('Associate Professor', 'Associate Professor', 'Teaching'),
+        ('Assistant Professor', 'Assistant Professor', 'Teaching'),
+        ('Tutor', 'Tutor / Lecturer', 'Teaching'),
+        ('Clinical Instructor', 'Clinical Instructor', 'Teaching'),
+        ('Librarian', 'Librarian', 'Non-Teaching'),
+        ('Accountant', 'Accountant / Cashier', 'Administrative'),
+        ('Office Assistant', 'Office Assistant', 'Administrative'),
+        ('Computer Operator', 'Computer Operator', 'Administrative'),
+        ('Storekeeper', 'Storekeeper', 'Administrative'),
+        ('Multi Tasking Staff', 'Multi Tasking Staff (MTS)', 'Administrative'),
+        ('Housekeeping Staff', 'Housekeeping Staff', 'Administrative'),
+        ('Security Guard', 'Security Guard', 'Administrative'),
+        ('Driver', 'Driver', 'Administrative');
+    `;
+    await pool.query(seedDesigsSql);
+    console.log("Default ACON academic designations seeded.");
   }
 }
 

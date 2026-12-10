@@ -653,6 +653,7 @@ idCardRoutes.post("/id-cards/upload-photo", requireIdCardAccess, async (c) => {
   const file = body["file"];
   const entityType = body["entityType"] as "staff" | "student";
   const rawId = body["id"];
+  const institution = body["institution"] as string | undefined;
 
   if (!file || !(file instanceof File)) {
     return c.json({ error: "No image file provided" }, 400);
@@ -664,8 +665,14 @@ idCardRoutes.post("/id-cards/upload-photo", requireIdCardAccess, async (c) => {
   const id = parseInt(String(rawId), 10);
   if (isNaN(id)) return c.json({ error: "Invalid ID" }, 400);
 
-  if (entityType === "staff" && !(await canManageHospitalStaff(c))) {
-    return c.json({ error: "Access denied: Only HR and Admin can upload or edit photos for hospital staff." }, 403);
+  if (entityType === "staff") {
+    if (institution === "college") {
+      if (!(await hasCollegeAccess(c)) && !(await canManageHospitalStaff(c))) {
+        return c.json({ error: "Access denied: Only College Authority, HR, or Admin can upload photos for college staff." }, 403);
+      }
+    } else if (!(await canManageHospitalStaff(c))) {
+      return c.json({ error: "Access denied: Only HR and Admin can upload or edit photos for hospital staff." }, 403);
+    }
   }
 
   const objectKey = await saveProfilePhoto(file, entityType, id);
@@ -673,13 +680,30 @@ idCardRoutes.post("/id-cards/upload-photo", requireIdCardAccess, async (c) => {
 
   // Update entity record directly in DB
   if (entityType === "staff") {
-    await pool.query(`UPDATE "staff" SET "photo_url" = $1 WHERE "staff_id" = $2`, [photoUrl, id]);
-    try {
+    if (institution === "college") {
       await pool.query(
-        `UPDATE acon.staff SET "photo_url" = $1 WHERE "id" = $2 OR "hospital_staff_id" = $2`,
+        `UPDATE acon.staff SET "photo_url" = $1 WHERE "staff_id" = $2 OR "id" = $2`,
         [photoUrl, id]
       );
-    } catch {}
+      try {
+        const linkedRes = await pool.query(
+          `SELECT "hospital_staff_id" FROM acon.staff WHERE "staff_id" = $1 OR "id" = $1 LIMIT 1`,
+          [id]
+        );
+        const linkedHospitalId = linkedRes.rows[0]?.hospital_staff_id;
+        if (linkedHospitalId) {
+          await pool.query(`UPDATE "staff" SET "photo_url" = $1 WHERE "staff_id" = $2`, [photoUrl, linkedHospitalId]);
+        }
+      } catch {}
+    } else {
+      await pool.query(`UPDATE "staff" SET "photo_url" = $1 WHERE "staff_id" = $2`, [photoUrl, id]);
+      try {
+        await pool.query(
+          `UPDATE acon.staff SET "photo_url" = $1 WHERE "staff_id" = $2 OR "hospital_staff_id" = $2`,
+          [photoUrl, id]
+        );
+      } catch {}
+    }
   } else {
     await pool.query(`UPDATE "nursing_students" SET "photo_url" = $1 WHERE "id" = $2`, [photoUrl, id]);
     try {

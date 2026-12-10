@@ -34,6 +34,7 @@ export interface PhotoCaptureDialogProps {
   entityName: string;
   entityCode?: string;
   currentPhotoUrl?: string | null;
+  institution?: "hospital" | "college";
   onSuccess?: (newPhotoUrl: string) => void;
 }
 
@@ -45,6 +46,7 @@ export function PhotoCaptureDialog({
   entityName,
   entityCode,
   currentPhotoUrl,
+  institution,
   onSuccess,
 }: PhotoCaptureDialogProps) {
   // Modes: "adjust" | "choose" | "live_camera"
@@ -390,6 +392,9 @@ export function PhotoCaptureDialog({
       formData.append("file", renderedBlob, fileName);
       formData.append("entityType", entityType);
       formData.append("id", String(entityId));
+      if (institution) {
+        formData.append("institution", institution);
+      }
 
       const res = await fetch("/api/id-cards/upload-photo", {
         method: "POST",

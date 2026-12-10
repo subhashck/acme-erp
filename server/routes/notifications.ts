@@ -41,7 +41,10 @@ export const notificationRoutes = new Hono<AuthEnv>()
           .execute();
 
         for (const n of unreads) {
-          await stream.writeSSE({ event: "notification", data: JSON.stringify(n) });
+          await stream.writeSSE({
+            event: "notification",
+            data: JSON.stringify({ ...n, isInitialReplay: true }),
+          });
         }
       } catch (err) {
         console.error("Error streaming initial notifications:", err);
