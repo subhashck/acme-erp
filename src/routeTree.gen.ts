@@ -99,6 +99,7 @@ import { Route as AuthenticatedAdminPayrollRouteImport } from './routes/_authent
 import { Route as AuthenticatedAdminPatientsRouteImport } from './routes/_authenticated/admin/patients'
 import { Route as AuthenticatedAdminLocalizationRouteImport } from './routes/_authenticated/admin/localization'
 import { Route as AuthenticatedAdminHospitalRouteImport } from './routes/_authenticated/admin/hospital'
+import { Route as AuthenticatedAdminActiveUsersRouteImport } from './routes/_authenticated/admin/active-users'
 import { Route as AuthenticatedAccountsServiceChargesRouteImport } from './routes/_authenticated/accounts/service-charges'
 import { Route as AuthenticatedAccountsMonthlyReportRouteImport } from './routes/_authenticated/accounts/monthly-report'
 import { Route as AuthenticatedAccountsConsultantChargesRouteImport } from './routes/_authenticated/accounts/consultant-charges'
@@ -663,6 +664,12 @@ const AuthenticatedAdminHospitalRoute =
     path: '/admin/hospital',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedAdminActiveUsersRoute =
+  AuthenticatedAdminActiveUsersRouteImport.update({
+    id: '/admin/active-users',
+    path: '/admin/active-users',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedAccountsServiceChargesRoute =
   AuthenticatedAccountsServiceChargesRouteImport.update({
     id: '/accounts/service-charges',
@@ -931,6 +938,7 @@ export interface FileRoutesByFullPath {
   '/accounts/consultant-charges': typeof AuthenticatedAccountsConsultantChargesRoute
   '/accounts/monthly-report': typeof AuthenticatedAccountsMonthlyReportRoute
   '/accounts/service-charges': typeof AuthenticatedAccountsServiceChargesRoute
+  '/admin/active-users': typeof AuthenticatedAdminActiveUsersRoute
   '/admin/hospital': typeof AuthenticatedAdminHospitalRoute
   '/admin/localization': typeof AuthenticatedAdminLocalizationRoute
   '/admin/patients': typeof AuthenticatedAdminPatientsRoute
@@ -1060,6 +1068,7 @@ export interface FileRoutesByTo {
   '/accounts/consultant-charges': typeof AuthenticatedAccountsConsultantChargesRoute
   '/accounts/monthly-report': typeof AuthenticatedAccountsMonthlyReportRoute
   '/accounts/service-charges': typeof AuthenticatedAccountsServiceChargesRoute
+  '/admin/active-users': typeof AuthenticatedAdminActiveUsersRoute
   '/admin/hospital': typeof AuthenticatedAdminHospitalRoute
   '/admin/localization': typeof AuthenticatedAdminLocalizationRoute
   '/admin/patients': typeof AuthenticatedAdminPatientsRoute
@@ -1194,6 +1203,7 @@ export interface FileRoutesById {
   '/_authenticated/accounts/consultant-charges': typeof AuthenticatedAccountsConsultantChargesRoute
   '/_authenticated/accounts/monthly-report': typeof AuthenticatedAccountsMonthlyReportRoute
   '/_authenticated/accounts/service-charges': typeof AuthenticatedAccountsServiceChargesRoute
+  '/_authenticated/admin/active-users': typeof AuthenticatedAdminActiveUsersRoute
   '/_authenticated/admin/hospital': typeof AuthenticatedAdminHospitalRoute
   '/_authenticated/admin/localization': typeof AuthenticatedAdminLocalizationRoute
   '/_authenticated/admin/patients': typeof AuthenticatedAdminPatientsRoute
@@ -1329,6 +1339,7 @@ export interface FileRouteTypes {
     | '/accounts/consultant-charges'
     | '/accounts/monthly-report'
     | '/accounts/service-charges'
+    | '/admin/active-users'
     | '/admin/hospital'
     | '/admin/localization'
     | '/admin/patients'
@@ -1458,6 +1469,7 @@ export interface FileRouteTypes {
     | '/accounts/consultant-charges'
     | '/accounts/monthly-report'
     | '/accounts/service-charges'
+    | '/admin/active-users'
     | '/admin/hospital'
     | '/admin/localization'
     | '/admin/patients'
@@ -1591,6 +1603,7 @@ export interface FileRouteTypes {
     | '/_authenticated/accounts/consultant-charges'
     | '/_authenticated/accounts/monthly-report'
     | '/_authenticated/accounts/service-charges'
+    | '/_authenticated/admin/active-users'
     | '/_authenticated/admin/hospital'
     | '/_authenticated/admin/localization'
     | '/_authenticated/admin/patients'
@@ -2350,6 +2363,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminHospitalRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/admin/active-users': {
+      id: '/_authenticated/admin/active-users'
+      path: '/admin/active-users'
+      fullPath: '/admin/active-users'
+      preLoaderRoute: typeof AuthenticatedAdminActiveUsersRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/accounts/service-charges': {
       id: '/_authenticated/accounts/service-charges'
       path: '/accounts/service-charges'
@@ -2849,6 +2869,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedAccountsConsultantChargesRoute: typeof AuthenticatedAccountsConsultantChargesRoute
   AuthenticatedAccountsMonthlyReportRoute: typeof AuthenticatedAccountsMonthlyReportRoute
   AuthenticatedAccountsServiceChargesRoute: typeof AuthenticatedAccountsServiceChargesRoute
+  AuthenticatedAdminActiveUsersRoute: typeof AuthenticatedAdminActiveUsersRoute
   AuthenticatedAdminHospitalRoute: typeof AuthenticatedAdminHospitalRoute
   AuthenticatedAdminLocalizationRoute: typeof AuthenticatedAdminLocalizationRoute
   AuthenticatedAdminPatientsRoute: typeof AuthenticatedAdminPatientsRoute
@@ -2938,6 +2959,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedAccountsMonthlyReportRoute,
   AuthenticatedAccountsServiceChargesRoute:
     AuthenticatedAccountsServiceChargesRoute,
+  AuthenticatedAdminActiveUsersRoute: AuthenticatedAdminActiveUsersRoute,
   AuthenticatedAdminHospitalRoute: AuthenticatedAdminHospitalRoute,
   AuthenticatedAdminLocalizationRoute: AuthenticatedAdminLocalizationRoute,
   AuthenticatedAdminPatientsRoute: AuthenticatedAdminPatientsRoute,

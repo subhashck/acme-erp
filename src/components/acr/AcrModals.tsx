@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckSquare, FastForward, History, ListChecks, Pencil, Plus, RotateCcw, Save, Search, Settings2, ShieldAlert, Square, Trash2, Users, UserX, X } from "lucide-react";
 import { toast } from "sonner";
 import { Label } from "@/ui/label";
+import { Textarea, type TextareaProps } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -11,6 +12,27 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Autocomplete, type Option as AutocompleteOption } from "../../ui/autocomplete";
+
+function AutoSizeTextarea({ value, className, ...props }: TextareaProps) {
+  const innerRef = React.useRef<HTMLTextAreaElement>(null);
+
+  React.useLayoutEffect(() => {
+    const el = innerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(el.scrollHeight, 38)}px`;
+  }, [value]);
+
+  return (
+    <Textarea
+      ref={innerRef}
+      rows={1}
+      value={value}
+      className={`overflow-hidden resize-none ${className || ""}`}
+      {...props}
+    />
+  );
+}
 import {
   CATEGORY_LABELS,
   WORKFLOW_STAGES,
@@ -2035,7 +2057,7 @@ export function DepartmentKpiModal({
                       <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
                         Description
                       </label>
-                      <input
+                      <AutoSizeTextarea
                         value={item.description}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -2044,7 +2066,7 @@ export function DepartmentKpiModal({
                           );
                         }}
                         placeholder="Measurement / target"
-                        className="w-full rounded-lg border bg-background px-2 py-1.5"
+                        className="w-full min-h-[38px] rounded-lg bg-background px-2.5 py-1.5 text-xs text-foreground"
                       />
                     </div>
                   </div>
@@ -2058,38 +2080,58 @@ export function DepartmentKpiModal({
             <div className="font-bold text-foreground">
               Add KPI to {scopeMode === "department" ? selectedDept?.name : CATEGORY_LABELS[selectedCategory]}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-              <input
-                value={newKpi.section}
-                onChange={(e) => setNewKpi((k) => ({ ...k, section: e.target.value }))}
-                placeholder="Section (e.g., Clinical Safety)"
-                className="rounded-lg border bg-background px-2.5 py-1.5"
-              />
-              <input
-                value={newKpi.title}
-                onChange={(e) => setNewKpi((k) => ({ ...k, title: e.target.value }))}
-                placeholder="KPI Title"
-                className="sm:col-span-2 rounded-lg border bg-background px-2.5 py-1.5"
-              />
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={newKpi.weightage}
-                onChange={(e) =>
-                  setNewKpi((k) => ({ ...k, weightage: Number(e.target.value) || 0 }))
-                }
-                placeholder="Weight %"
-                className="rounded-lg border bg-background px-2.5 py-1.5"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start">
+              <div className="sm:col-span-4">
+                <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
+                  Section
+                </label>
+                <input
+                  value={newKpi.section}
+                  onChange={(e) => setNewKpi((k) => ({ ...k, section: e.target.value }))}
+                  placeholder="Section (e.g., Clinical Safety)"
+                  className="w-full rounded-lg border bg-background px-2.5 py-1.5"
+                />
+              </div>
+              <div className="sm:col-span-6">
+                <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
+                  KPI Title
+                </label>
+                <input
+                  value={newKpi.title}
+                  onChange={(e) => setNewKpi((k) => ({ ...k, title: e.target.value }))}
+                  placeholder="KPI Title"
+                  className="w-full rounded-lg border bg-background px-2.5 py-1.5"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
+                  Wt %
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={newKpi.weightage}
+                  onChange={(e) =>
+                    setNewKpi((k) => ({ ...k, weightage: Number(e.target.value) || 0 }))
+                  }
+                  placeholder="Weight %"
+                  className="w-full rounded-lg border bg-background px-2.5 py-1.5 text-center font-bold"
+                />
+              </div>
+              <div className="sm:col-span-12">
+                <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
+                  Description
+                </label>
+                <AutoSizeTextarea
+                  value={newKpi.description}
+                  onChange={(e) => setNewKpi((k) => ({ ...k, description: e.target.value }))}
+                  placeholder="Description / measurement criteria (optional)"
+                  className="w-full min-h-[38px] rounded-lg bg-background px-2.5 py-1.5 text-xs text-foreground"
+                />
+              </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                value={newKpi.description}
-                onChange={(e) => setNewKpi((k) => ({ ...k, description: e.target.value }))}
-                placeholder="Description / measurement criteria (optional)"
-                className="flex-1 rounded-lg border bg-background px-2.5 py-1.5"
-              />
+            <div className="flex justify-end">
               <button
                 type="button"
                 disabled={
@@ -2189,6 +2231,12 @@ export function StaffKpiModal({
       weightage: number;
     }>
   >([]);
+  const [newKpi, setNewKpi] = React.useState({
+    section: "",
+    title: "",
+    description: "",
+    weightage: 10,
+  });
 
   React.useEffect(() => {
     if (open && report) {
@@ -2201,6 +2249,7 @@ export function StaffKpiModal({
           weightage: Number(s.weightage || 0),
         }))
       );
+      setNewKpi({ section: "", title: "", description: "", weightage: 10 });
     }
   }, [open, report]);
 
@@ -2349,7 +2398,7 @@ export function StaffKpiModal({
                   <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
                     Description
                   </label>
-                  <input
+                  <AutoSizeTextarea
                     value={row.criterionDescription}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -2358,59 +2407,131 @@ export function StaffKpiModal({
                       );
                     }}
                     placeholder="Measurement / target criteria"
-                    className="w-full rounded-lg border bg-background px-2 py-1.5"
+                    className="w-full min-h-[38px] rounded-lg bg-background px-2.5 py-1.5 text-xs text-foreground"
                   />
                 </div>
               </div>
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
-            <button
-              type="button"
-              onClick={() =>
-                setRows((prev) => [
-                  ...prev,
-                  {
-                    criterionCode: `custom_${report.id}_${Date.now().toString(36)}`,
-                    criterionSection: "Key Deliverable",
-                    criterionTitle: "",
-                    criterionDescription: "",
-                    weightage: Math.max(1, 100 - totalWeight),
-                  },
-                ])
-              }
-              className="px-3 py-1.5 rounded-lg border bg-background hover:bg-muted font-semibold flex items-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add KPI Row
-            </button>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-3.5 py-2 rounded-xl border font-semibold hover:bg-muted"
-              >
-                Cancel
-              </button>
+          {/* Add New KPI Row to Staff Dossier */}
+          <div className="rounded-xl border bg-muted/30 p-3.5 space-y-2.5">
+            <div className="font-bold text-foreground">
+              Add KPI to {report.employeeName}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start">
+              <div className="sm:col-span-4">
+                <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
+                  Section
+                </label>
+                <input
+                  value={newKpi.section}
+                  onChange={(e) => setNewKpi((k) => ({ ...k, section: e.target.value }))}
+                  placeholder="Section (e.g., Key Deliverable)"
+                  className="w-full rounded-lg border bg-background px-2.5 py-1.5"
+                />
+              </div>
+              <div className="sm:col-span-6">
+                <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
+                  KPI Title
+                </label>
+                <input
+                  value={newKpi.title}
+                  onChange={(e) => setNewKpi((k) => ({ ...k, title: e.target.value }))}
+                  placeholder="KPI Title"
+                  className="w-full rounded-lg border bg-background px-2.5 py-1.5"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
+                  Wt %
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={newKpi.weightage}
+                  onChange={(e) =>
+                    setNewKpi((k) => ({ ...k, weightage: Number(e.target.value) || 0 }))
+                  }
+                  placeholder="Weight %"
+                  className="w-full rounded-lg border bg-background px-2.5 py-1.5 text-center font-bold"
+                />
+              </div>
+              <div className="sm:col-span-12">
+                <label className="block text-[10px] font-semibold text-muted-foreground mb-0.5">
+                  Description
+                </label>
+                <AutoSizeTextarea
+                  value={newKpi.description}
+                  onChange={(e) => setNewKpi((k) => ({ ...k, description: e.target.value }))}
+                  placeholder="Description / measurement criteria (optional)"
+                  className="w-full min-h-[38px] rounded-lg bg-background px-2.5 py-1.5 text-xs text-foreground"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
               <button
                 type="button"
                 disabled={
-                  saveMutation.isPending ||
-                  totalWeight !== 100 ||
-                  rows.some(
-                    (r) =>
-                      r.criterionSection.trim().length < 2 ||
-                      r.criterionTitle.trim().length < 2
-                  )
+                  newKpi.section.trim().length < 2 ||
+                  newKpi.title.trim().length < 2 ||
+                  newKpi.weightage < 1
                 }
-                onClick={() => saveMutation.mutate()}
-                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold flex items-center gap-1.5 disabled:opacity-50"
+                onClick={() => {
+                  setRows((prev) => [
+                    ...prev,
+                    {
+                      criterionCode: `custom_${report.id}_${Date.now().toString(36)}`,
+                      criterionSection: newKpi.section.trim(),
+                      criterionTitle: newKpi.title.trim(),
+                      criterionDescription: newKpi.description.trim(),
+                      weightage: Number(newKpi.weightage),
+                    },
+                  ]);
+                  setNewKpi({
+                    section: "",
+                    title: "",
+                    description: "",
+                    weightage: Math.max(1, 100 - (totalWeight + Number(newKpi.weightage))),
+                  });
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold disabled:opacity-50 flex items-center gap-1 shrink-0"
               >
-                <Save className="w-3.5 h-3.5" />
-                {saveMutation.isPending ? "Saving..." : "Save Staff KPIs"}
+                <Plus className="w-3.5 h-3.5" /> Add KPI Row
               </button>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 rounded-xl border font-semibold hover:bg-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={
+                saveMutation.isPending ||
+                totalWeight !== 100 ||
+                rows.some(
+                  (r) =>
+                    r.criterionSection.trim().length < 2 ||
+                    r.criterionTitle.trim().length < 2
+                )
+              }
+              onClick={() => saveMutation.mutate()}
+              className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {saveMutation.isPending
+                ? "Saving..."
+                : totalWeight === 100
+                  ? "Save Staff KPIs (100%)"
+                  : `Save Blocked (${totalWeight}% / 100%)`}
+            </button>
           </div>
         </div>
       </div>

@@ -411,7 +411,7 @@ function AcrGovernancePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nursingSuperRemarks: report.nursingSuperRemarks,
-          nursingSuperDecision: report.nursingSuperDecision || "Verified Competent",
+          nursingSuperDecision: report.nursingSuperDecision || "NA",
           nursingSuperScore:
             report.nursingSuperScore !== null && report.nursingSuperScore !== undefined
               ? Number(report.nursingSuperScore)
@@ -2614,12 +2614,7 @@ function AcrGovernancePage() {
                               </Label>
                               <Select
                                 disabled={!canEditNursingSuper}
-                                value={
-                                  !draftReport.nursingSuperReviewedAt &&
-                                    draftReport.nursingSuperDecision === "Verified Competent"
-                                    ? "NA"
-                                    : draftReport.nursingSuperDecision || "NA"
-                                }
+                                value={draftReport.nursingSuperDecision || "NA"}
                                 onValueChange={(v) => updateDraftField("nursingSuperDecision", v)}
                               >
                                 <SelectTrigger className="rounded-xl text-xs font-semibold">
@@ -2941,12 +2936,7 @@ function AcrGovernancePage() {
                               </Label>
                               <Select
                                 disabled={!canEditGm}
-                                value={
-                                  !draftReport.gmReviewedAt &&
-                                    draftReport.gmRecommendedGrade === "GOOD"
-                                    ? "NA"
-                                    : draftReport.gmRecommendedGrade || "NA"
-                                }
+                                value={draftReport.gmRecommendedGrade || "NA"}
                                 onValueChange={(v) =>
                                   updateDraftField("gmRecommendedGrade", v as AcrGrade | "NA")
                                 }
@@ -3053,12 +3043,7 @@ function AcrGovernancePage() {
                               </Label>
                               <Select
                                 disabled={!canEditMs}
-                                value={
-                                  !draftReport.msReviewedAt &&
-                                    draftReport.msClinicalEndorsement === "Endorsed"
-                                    ? "NA"
-                                    : draftReport.msClinicalEndorsement || "NA"
-                                }
+                                value={draftReport.msClinicalEndorsement || "NA"}
                                 onValueChange={(v) => updateDraftField("msClinicalEndorsement", v)}
                               >
                                 <SelectTrigger className="rounded-xl text-xs font-semibold">
@@ -3078,12 +3063,7 @@ function AcrGovernancePage() {
                               </Label>
                               <Select
                                 disabled={!canEditMs}
-                                value={
-                                  !draftReport.msReviewedAt &&
-                                    draftReport.msRecommendedGrade === "GOOD"
-                                    ? "NA"
-                                    : draftReport.msRecommendedGrade || "NA"
-                                }
+                                value={draftReport.msRecommendedGrade || "NA"}
                                 onValueChange={(v) =>
                                   updateDraftField("msRecommendedGrade", v as AcrGrade | "NA")
                                 }

@@ -46,6 +46,7 @@ import {
   MonitorSmartphone,
   Stethoscope,
   BookOpen,
+  Activity,
 } from "lucide-react";
 import { DesktopPinDialog } from "./DesktopPinDialog";
 import { authClient } from "../services/auth";
@@ -229,6 +230,8 @@ const getBreadcrumbs = (pathname: string) => {
     const sub = pathname.replace("/admin/", "");
     if (sub === "users") {
       items.push({ label: "User Management", to: "/admin/users" });
+    } else if (sub === "active-users") {
+      items.push({ label: "Active Users", to: "/admin/active-users" });
     } else if (sub === "hospital") {
       items.push({ label: "Hospital Profile", to: "/admin/hospital" });
     } else if (sub === "payroll") {
@@ -1630,6 +1633,13 @@ function ShellContent({ session }: { session: any }) {
                       User Management
                     </Link>
                     <Link
+                      to="/admin/active-users"
+                      className="flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+                      activeProps={{ className: "text-[hsl(174_88%_26%)] dark:text-teal-400 font-bold bg-muted" }}
+                    >
+                      Active Users
+                    </Link>
+                    <Link
                       to="/masters/management-approvers"
                       className="flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
                       activeProps={{ className: "text-[hsl(174_88%_26%)] dark:text-teal-400 font-bold bg-muted" }}
@@ -2055,6 +2065,15 @@ function ShellContent({ session }: { session: any }) {
                   title="User Management"
                 >
                   <ShieldCheck size={20} />
+                </Link>
+
+                <Link
+                  to="/admin/active-users"
+                  className="flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                  activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground" }}
+                  title="Active Users"
+                >
+                  <Activity size={20} />
                 </Link>
 
                 <Link

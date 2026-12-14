@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AuthEnv } from "../auth.ts";
 import { db } from "../db/client.ts";
 import { user, staff, session, account } from "../db/schema.ts";
-import { eq, and } from "drizzle-orm";
+import { eq, and, gt, desc, or, isNull, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import {
   getHospitalSettingsFromDb,
@@ -12,6 +12,12 @@ import {
 
 const adminOrHr = (role: string | undefined | null) =>
   role === "admin" || role === "hr";
+
+function parsePgLocalTimestamp(value: string): string {
+  const isoLike = value.trim().replace(" ", "T");
+  const date = new Date(isoLike);
+  return Number.isNaN(date.getTime()) ? value : date.toISOString();
+}
 
 export const adminUserRoutes = new Hono<AuthEnv>()
 
@@ -42,6 +48,78 @@ export const adminUserRoutes = new Hono<AuthEnv>()
       .execute();
 
     return c.json(users);
+  })
+
+  /**
+   * GET /admin/active-users
+   * Lists all currently active (non-expired) user sessions. Admin only.
+   */
+  .get("/admin/active-users", async (c) => {
+    const session_ctx = c.get("session");
+    if (!session_ctx || session_ctx.user.role !== "admin") {
+      return c.json({ error: "Unauthorized. Admin role required." }, 403);
+    }
+
+    const now = new Date();
+    const activeSessions = await db
+      .select({
+        sessionId: session.id,
+        userId: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        employeeCode: staff.employeeCode,
+        staffRole: staff.role,
+        ipAddress: session.ipAddress,
+        userAgent: session.userAgent,
+        createdAt: sql<string>`${session.createdAt}::text`,
+        updatedAt: sql<string>`${session.updatedAt}::text`,
+        expiresAt: sql<string>`${session.expiresAt}::text`,
+      })
+      .from(session)
+      .innerJoin(user, eq(session.userId, user.id))
+      .leftJoin(staff, and(eq(staff.userId, user.id), eq(staff.active, true)))
+      .where(and(gt(session.expiresAt, now), or(isNull(user.banned), eq(user.banned, false))))
+      .orderBy(desc(session.updatedAt))
+      .execute();
+
+    const currentSessionId = session_ctx.id;
+    return c.json(
+      activeSessions.map((row) => ({
+        ...row,
+        createdAt: parsePgLocalTimestamp(row.createdAt),
+        updatedAt: parsePgLocalTimestamp(row.updatedAt),
+        expiresAt: parsePgLocalTimestamp(row.expiresAt),
+        isCurrentSession: row.sessionId === currentSessionId,
+      }))
+    );
+  })
+
+  /**
+   * DELETE /admin/active-users/sessions/:sessionId
+   * Revokes a specific active user session. Admin only.
+   */
+  .delete("/admin/active-users/sessions/:sessionId", async (c) => {
+    const session_ctx = c.get("session");
+    if (!session_ctx || session_ctx.user.role !== "admin") {
+      return c.json({ error: "Unauthorized. Admin role required." }, 403);
+    }
+
+    const sessionId = c.req.param("sessionId");
+    if (sessionId === session_ctx.id) {
+      return c.json({ error: "Cannot revoke your own current session" }, 400);
+    }
+
+    const deleted = await db
+      .delete(session)
+      .where(eq(session.id, sessionId))
+      .returning({ id: session.id });
+
+    if (deleted.length === 0) {
+      return c.json({ error: "Session not found" }, 404);
+    }
+
+    return c.json({ success: true });
   })
 
   /**
