@@ -285,9 +285,9 @@ hundredYearsAgo.setFullYear(hundredYearsAgo.getFullYear() - 100)
 function HospitalAddStaffContent({ staffId }: { staffId?: number }) {
   const navigate = useNavigate();
   const isEditing = !!staffId;
-  const { activeTenant, canManageHospitalStaff } = useHrTenant();
+  const { activeTenant, isCollegeStaffOnly } = useHrTenant();
   const { canViewCollege } = useUserPermissions();
-  const isCollege = activeTenant === "college" || (!canManageHospitalStaff && staffId === undefined);
+  const isCollege = activeTenant === "college" || (isCollegeStaffOnly && staffId === undefined);
 
   const rolesQuery = useRpcQuery<RoleTypeRow[]>(["masters-roles"], () => client.masters.roles.$get());
   const activeRoles = (rolesQuery.data ?? []).filter((r) => r.active).map((r) => r.name);

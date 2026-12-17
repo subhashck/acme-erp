@@ -38,9 +38,9 @@ function ViewStaffRoute() {
 }
 
 function ViewStaffContent({ staffId, version }: { staffId: number; version?: number }) {
-  const { activeTenant, canManageHospitalStaff } = useHrTenant();
+  const { activeTenant, isCollegeStaffOnly } = useHrTenant();
 
-  if (activeTenant === "college" || !canManageHospitalStaff) {
+  if (activeTenant === "college" || isCollegeStaffOnly) {
     return <CollegeFaculty360Profile staffId={staffId} />;
   }
 

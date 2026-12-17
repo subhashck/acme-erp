@@ -377,9 +377,9 @@ idCardRoutes.post("/id-cards/issue-single", requireIdCardAccess, async (c) => {
       `SELECT ns.*, 
               CONCAT(COALESCE(nc.name, 'Batch'), ' - ', nb.academic_year, ' (', nb.section, ')') AS batch_name, 
               nc.name AS course_name, nc.code AS course_code
-       FROM "nursing_students" ns
-       LEFT JOIN "nursing_batches" nb ON nb.id = ns.batch_id
-       LEFT JOIN "nursing_courses" nc ON nc.id = nb.course_id
+       FROM "acon"."students" ns
+       LEFT JOIN "acon"."batches" nb ON nb.id = ns.batch_id
+       LEFT JOIN "acon"."courses" nc ON nc.id = nb.course_id
        WHERE ns.id = $1
        LIMIT 1`,
       [data.id]
@@ -396,7 +396,7 @@ idCardRoutes.post("/id-cards/issue-single", requireIdCardAccess, async (c) => {
     photoUrl = photoUrl || studentRow.photo_url || "";
 
     if (data.photoUrl && !studentRow.photo_url) {
-      await pool.query(`UPDATE "nursing_students" SET "photo_url" = $1 WHERE "id" = $2`, [data.photoUrl, data.id]);
+      await pool.query(`UPDATE "acon"."students" SET "photo_url" = $1 WHERE "id" = $2`, [data.photoUrl, data.id]);
     }
   }
 
@@ -481,14 +481,14 @@ idCardRoutes.post("/id-cards/issue-batch", requireIdCardAccess, async (c) => {
       const res = await pool.query(queryStr, params);
       targetIds = res.rows.map((r) => r.staff_id);
     } else {
-      let queryStr = `SELECT ns.id FROM "nursing_students" ns WHERE ns.status = 'active'`;
+      let queryStr = `SELECT ns.id FROM "acon"."students" ns WHERE ns.status = 'active'`;
       const params: any[] = [];
       if (data.batchId) {
         queryStr += ` AND ns.batch_id = $1`;
         params.push(data.batchId);
       } else if (data.courseId) {
-        queryStr = `SELECT ns.id FROM "nursing_students" ns 
-                    JOIN "nursing_batches" nb ON nb.id = ns.batch_id
+        queryStr = `SELECT ns.id FROM "acon"."students" ns 
+                    JOIN "acon"."batches" nb ON nb.id = ns.batch_id
                     WHERE ns.status = 'active' AND nb.course_id = $1`;
         params.push(data.courseId);
       }
@@ -540,9 +540,9 @@ idCardRoutes.post("/id-cards/issue-batch", requireIdCardAccess, async (c) => {
         `SELECT ns.*, 
                 CONCAT(COALESCE(nc.name, 'Batch'), ' - ', nb.academic_year, ' (', nb.section, ')') AS batch_name, 
                 nc.name AS course_name, nc.code AS course_code
-         FROM "nursing_students" ns
-         LEFT JOIN "nursing_batches" nb ON nb.id = ns.batch_id
-         LEFT JOIN "nursing_courses" nc ON nc.id = nb.course_id
+         FROM "acon"."students" ns
+         LEFT JOIN "acon"."batches" nb ON nb.id = ns.batch_id
+         LEFT JOIN "acon"."courses" nc ON nc.id = nb.course_id
          WHERE ns.id = $1
          LIMIT 1`,
         [id]
@@ -705,10 +705,7 @@ idCardRoutes.post("/id-cards/upload-photo", requireIdCardAccess, async (c) => {
       } catch {}
     }
   } else {
-    await pool.query(`UPDATE "nursing_students" SET "photo_url" = $1 WHERE "id" = $2`, [photoUrl, id]);
-    try {
-      await pool.query(`UPDATE acon.students SET "photo_url" = $1 WHERE "id" = $2`, [photoUrl, id]);
-    } catch {}
+    await pool.query(`UPDATE "acon"."students" SET "photo_url" = $1 WHERE "id" = $2`, [photoUrl, id]);
   }
 
   return c.json({ photoUrl, objectKey, success: true });
@@ -957,9 +954,9 @@ idCardRoutes.get("/id-cards/entities/students", requireIdCardAccess, async (c) =
            (SELECT card_serial_no FROM "id_card_issuances" 
             WHERE student_id = ns.id AND status = 'active' 
             ORDER BY created_at DESC LIMIT 1) AS active_card_serial_no
-    FROM "nursing_students" ns
-    LEFT JOIN "nursing_batches" nb ON nb.id = ns.batch_id
-    LEFT JOIN "nursing_courses" nc ON nc.id = nb.course_id
+    FROM "acon"."students" ns
+    LEFT JOIN "acon"."batches" nb ON nb.id = ns.batch_id
+    LEFT JOIN "acon"."courses" nc ON nc.id = nb.course_id
     WHERE ns.status = 'active'
   `;
   const params: any[] = [];

@@ -46,8 +46,8 @@ export const Route = createFileRoute("/_authenticated/id-cards/")({
 function IdCardStudioPage() {
   const queryClient = useQueryClient();
   const permissions = useUserPermissions();
-  const canManageHospitalStaff = permissions.isAdmin || permissions.isHr;
-  const isCollegeStaffOnly = permissions.canViewCollege && !canManageHospitalStaff;
+  const canManageHospitalStaff = permissions.isAdmin || permissions.isHr || permissions.isAccounts;
+  const isCollegeStaffOnly = permissions.isAcon && !canManageHospitalStaff;
   const [activeTab, setActiveTab] = useState<string>("issuance");
 
   // --- TAB 1: ISSUANCE HUB STATE ---

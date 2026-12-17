@@ -22,8 +22,8 @@ export function HrTenantProvider({
 }) {
   const permissions = useUserPermissions();
   const canManageHospitalStaff = permissions.isAdmin || permissions.isHr;
-  const isCollegeStaffOnly = permissions.canViewCollege && !canManageHospitalStaff;
-  const canSwitchTenant = canManageHospitalStaff;
+  const isCollegeStaffOnly = permissions.isAcon && !canManageHospitalStaff && !permissions.isAccounts;
+  const canSwitchTenant = !isCollegeStaffOnly;
 
   // Initialize from URL search param or props, defaulting to 'hospital'
   const [activeTenant, setActiveTenantState] = useState<HrTenant>(() => {
@@ -51,7 +51,7 @@ export function HrTenantProvider({
         const instParam = urlParams.get("institution")?.toLowerCase();
         if ((instParam === "college" || instParam === "acon") && !isCollegeStaffOnly) {
           setActiveTenantState("college");
-        } else if (instParam === "hospital" && canManageHospitalStaff) {
+        } else if (instParam === "hospital" && !isCollegeStaffOnly) {
           setActiveTenantState("hospital");
         }
       };
@@ -61,7 +61,7 @@ export function HrTenantProvider({
   }, [isCollegeStaffOnly, canManageHospitalStaff]);
 
   const setTenant = (tenant: HrTenant) => {
-    if (!canSwitchTenant && tenant === "hospital") {
+    if (isCollegeStaffOnly && tenant === "hospital") {
       return; // Denied for college-only staff
     }
     setActiveTenantState(tenant);
