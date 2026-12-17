@@ -19,6 +19,10 @@ interface MonthPickerProps {
   clearable?: boolean
   className?: string
   disabled?: boolean
+  /** Minimum selectable year, defaults to currentYear - 2 */
+  minYear?: number
+  /** Maximum selectable year, defaults to currentYear + 10 */
+  maxYear?: number
 }
 
 export function MonthPicker({
@@ -28,19 +32,32 @@ export function MonthPicker({
   clearable = false,
   className,
   disabled = false,
+  minYear,
+  maxYear,
 }: MonthPickerProps) {
   const [open, setOpen] = React.useState(false)
 
   const today = new Date()
-  const parsedYear  = value ? parseInt(value.slice(0, 4), 10) : today.getFullYear()
+  const currentYear = today.getFullYear()
+  const minYearLimit = minYear ?? currentYear - 2
+  const maxYearLimit = maxYear ?? currentYear + 10
+
+  const parsedYear  = value ? parseInt(value.slice(0, 4), 10) : currentYear
   const parsedMonth = value ? parseInt(value.slice(5, 7), 10) - 1 : -1 // 0-indexed, -1 = none
 
-  const [viewYear, setViewYear] = React.useState(parsedYear)
+  const [viewYear, setViewYear] = React.useState(
+    Math.min(maxYearLimit, Math.max(minYearLimit, parsedYear))
+  )
 
   // Keep viewYear in sync when value changes externally
   React.useEffect(() => {
-    if (value) setViewYear(parseInt(value.slice(0, 4), 10))
-  }, [value])
+    if (value) {
+      const y = parseInt(value.slice(0, 4), 10)
+      if (!isNaN(y)) {
+        setViewYear(Math.min(maxYearLimit, Math.max(minYearLimit, y)))
+      }
+    }
+  }, [value, minYearLimit, maxYearLimit])
 
   const selectMonth = (monthIndex: number) => {
     const mm = String(monthIndex + 1).padStart(2, "0")
@@ -56,6 +73,7 @@ export function MonthPicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          type="button"
           variant="outline"
           disabled={disabled}
           className={cn(
@@ -78,25 +96,45 @@ export function MonthPicker({
         </Button>
       </PopoverTrigger>
 
-      <PopoverContent className="w-56 p-3" align="start">
+      <PopoverContent className="w-56 p-3 z-[99999]" align="start">
         {/* Year navigation */}
         <div className="mb-3 flex items-center justify-between">
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="size-7"
-            onClick={() => setViewYear((y) => y - 1)}
+            className="size-7 cursor-pointer"
+            disabled={viewYear <= minYearLimit}
+            onClick={() => setViewYear((y) => Math.max(minYearLimit, y - 1))}
+            title="Previous Year"
           >
             <ChevronLeft className="size-4" />
           </Button>
-          <span className="text-sm font-semibold tabular-nums">{viewYear}</span>
+
+          {/* Quick Year Selector Dropdown */}
+          <select
+            value={viewYear}
+            onChange={(e) => setViewYear(Number(e.target.value))}
+            className="text-sm font-semibold tabular-nums bg-transparent border-0 cursor-pointer focus:outline-hidden hover:text-primary transition-colors text-center px-1"
+          >
+            {Array.from(
+              { length: maxYearLimit - minYearLimit + 1 },
+              (_, i) => minYearLimit + i
+            ).map((yr) => (
+              <option key={yr} value={yr} className="bg-popover text-popover-foreground">
+                {yr}
+              </option>
+            ))}
+          </select>
+
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="size-7"
-            onClick={() => setViewYear((y) => y + 1)}
+            className="size-7 cursor-pointer"
+            disabled={viewYear >= maxYearLimit}
+            onClick={() => setViewYear((y) => Math.min(maxYearLimit, y + 1))}
+            title="Next Year"
           >
             <ChevronRight className="size-4" />
           </Button>
